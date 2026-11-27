@@ -1,0 +1,10 @@
+node_modules
+.next
+out
+.git
+.agents
+.codex
+.aws
+.env*
+*.tsbuildinfo
+npm-debug.log*

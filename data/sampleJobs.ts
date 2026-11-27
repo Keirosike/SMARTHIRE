@@ -1,0 +1,8 @@
+export const sampleJobs = [
+  { title: "IT Support Specialist", company: "Luntian Systems", initials: "LS", location: "Panabo City", type: "Full-time", skills: ["Troubleshooting", "Networking"], posted: "2026-11-24", description: "Support day-to-day IT operations and help staff resolve hardware, software, and connectivity issues." },
+  { title: "Junior Web Developer", company: "Tala Web Studio", initials: "TW", location: "Davao City", type: "Full-time", skills: ["React", "TypeScript"], posted: "2026-11-23", description: "Build and maintain accessible frontend components with guidance from the development team." },
+  { title: "Administrative Assistant", company: "Amihan Works", initials: "AW", location: "Tagum City", type: "Full-time", skills: ["Scheduling", "Microsoft Office"], posted: "2026-11-22", description: "Coordinate schedules, prepare documents, and support daily office operations." },
+  { title: "Data Encoder", company: "Bayani Records", initials: "BR", location: "Panabo City", type: "Contract", skills: ["Excel", "Data Entry"], posted: "2026-11-21", description: "Enter and verify records while keeping source documentation organized." },
+  { title: "Customer Service Representative", company: "Agos Service Co.", initials: "AS", location: "Davao City", type: "Full-time", skills: ["Customer Support", "Communication"], posted: "2026-11-20", description: "Answer customer questions, document requests, and coordinate follow-up with internal teams." },
+  { title: "Graphic Designer", company: "Habi Creative House", initials: "HC", location: "Tagum City", type: "Hybrid", skills: ["Figma", "Illustrator"], posted: "2026-11-19", description: "Create visual assets for campaigns, social media, and brand materials." },
+];

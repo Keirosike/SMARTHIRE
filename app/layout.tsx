@@ -1,0 +1,14 @@
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
+import "@fontsource-variable/inter";
+import "./globals.css";
+
+export const metadata: Metadata = {
+  icons: { icon: "/logos/smarthire.svg" },
+  title: "SmartHire Agent | Smarter Hiring. Better Opportunities.",
+  description: "Explore job opportunities and discover how SmartHire Agent helps hiring teams review job-related qualifications.",
+};
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return <html lang="en"><body>{children}</body></html>;
+}
