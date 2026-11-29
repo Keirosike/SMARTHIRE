@@ -1,5 +1,17 @@
-import { UpcomingPage } from "@/components/shared/UpcomingPage";
+import Link from "next/link";
+import { AuthForm } from "@/components/auth/AuthForm";
+import { AuthPanel } from "@/components/auth/AuthPanel";
+import { GoogleSignIn } from "@/components/auth/GoogleSignIn";
+import { register } from "@/app/auth/actions";
+import { redirectActiveAccount } from "@/lib/auth/session";
 
-export default function Page() {
-  return <UpcomingPage title="Get Started" message="Account registration will be available when accounts launch." backTo="/" />;
+export default async function Page() {
+  await redirectActiveAccount();
+  return (
+    <AuthPanel title="Create an applicant account" description="Find and apply for jobs on SmartHire.">
+      <GoogleSignIn />
+      <AuthForm mode="signup" action={register} />
+      <div className="auth-links"><Link href="/login">Already have an account? Sign in</Link></div>
+    </AuthPanel>
+  );
 }
