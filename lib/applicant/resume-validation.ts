@@ -1,0 +1,17 @@
+import { PDFDocument } from "pdf-lib";
+
+export const resumeMaxBytes = 5 * 1024 * 1024;
+export const resumeMimeType = "application/pdf";
+
+export async function isValidResume(bytes: Uint8Array) {
+  if (bytes.length === 0 || bytes.length > resumeMaxBytes) return false;
+  const decoder = new TextDecoder();
+  if (!/^%PDF-\d\.\d/.test(decoder.decode(bytes.subarray(0, 8)))
+    || !/%%EOF\s*$/.test(decoder.decode(bytes.subarray(-1024)))) return false;
+  try {
+    const pdf = await PDFDocument.load(bytes, { throwOnInvalidObject: true, updateMetadata: false });
+    return pdf.getPageCount() > 0;
+  } catch {
+    return false;
+  }
+}

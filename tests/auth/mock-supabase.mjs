@@ -15,6 +15,7 @@ export function createAuthMock() {
   const signupCodes = new Map();
   const oauthCodes = new Map();
   const calls = [];
+  const resumes = new Map();
   let refreshes = 0;
   let googleAccount = "google-new";
 
@@ -24,6 +25,7 @@ export function createAuthMock() {
       user: { id: randomUUID(), email, role: "authenticated", aud: "authenticated", app_metadata: {},
         user_metadata: {}, email_confirmed_at: verified ? new Date().toISOString() : undefined },
       password, profile: { role, account_status: status, display_name: null },
+      details: null, entries: { education: [], experience: [], skills: [] },
     };
     accounts.set(email, record);
     return record;
@@ -51,7 +53,8 @@ export function createAuthMock() {
     const url = new URL(req.url, "http://127.0.0.1");
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
-    const body = chunks.length ? JSON.parse(Buffer.concat(chunks)) : {};
+    const raw = Buffer.concat(chunks);
+    const body = raw.length && req.headers["content-type"]?.startsWith("application/json") ? JSON.parse(raw) : {};
     const session = sessions.get(req.headers.authorization?.replace("Bearer ", ""));
     const current = session?.record;
     const respond = (value, status = 200) => {
@@ -64,6 +67,74 @@ export function createAuthMock() {
     };
     const fail = (code, status = 400) => respond({ code, message: code }, status);
     calls.push({ path: url.pathname, method: req.method, body });
+
+    const isApplicant = current?.profile?.role === "applicant"
+      && current.profile.account_status === "active" && current.user.email_confirmed_at;
+    const single = req.headers.accept === "application/vnd.pgrst.object+json";
+    const resumePrefix = "/storage/v1/object/applicant-resumes";
+    if (url.pathname.startsWith(resumePrefix + "/")) {
+      const key = url.pathname.slice(resumePrefix.length + 1);
+      if (req.method === "POST" && req.headers.apikey === "sb_secret_mock") {
+        resumes.set(key, raw);
+        return respond({ Id: randomUUID(), Key: `applicant-resumes/${key}` });
+      }
+      if (req.method === "GET" && isApplicant && key === `${current.user.id}/resume.pdf` && resumes.has(key)) {
+        res.writeHead(200, { "Content-Type": "application/pdf" }).end(resumes.get(key));
+        return;
+      }
+      return fail("resume_not_found", 404);
+    }
+    if (url.pathname === "/storage/v1/object/list/applicant-resumes") {
+      if (!isApplicant || body.prefix !== current.user.id) return fail("not_allowed", 403);
+      return respond(resumes.has(`${body.prefix}/resume.pdf`) ? [{ name: "resume.pdf" }] : []);
+    }
+    if (url.pathname === resumePrefix && req.method === "DELETE") {
+      if (req.headers.apikey !== "sb_secret_mock") return fail("not_allowed", 403);
+      body.prefixes.forEach((key) => resumes.delete(key));
+      return respond([]);
+    }
+    if (url.pathname === "/rest/v1/rpc/save_applicant_details") {
+      if (!isApplicant) return fail("not_allowed", 403);
+      current.profile.display_name = body.applicant_name;
+      current.details = { ...current.details, headline: body.applicant_headline, location: body.applicant_location,
+        phone: body.applicant_phone, summary: body.applicant_summary };
+      return respond(null);
+    }
+    if (url.pathname === "/rest/v1/rpc/add_applicant_skills") {
+      if (!isApplicant) return fail("not_allowed", 403);
+      for (const name of body.skill_names) {
+        if (!current.entries.skills.some((skill) => skill.name.toLowerCase() === name.toLowerCase())) {
+          current.entries.skills.push({ id: randomUUID(), name, applicant_id: current.user.id });
+        }
+      }
+      return respond(null);
+    }
+    if (url.pathname.startsWith("/rest/v1/applicant_")) {
+      if (!isApplicant) return fail("not_allowed", 403);
+      const kind = url.pathname.split("applicant_")[1];
+      if (kind === "details") {
+        if (url.searchParams.get("applicant_id") !== `eq.${current.user.id}`) return fail("not_allowed", 403);
+        if (req.method === "PATCH" && current.details) Object.assign(current.details, body);
+        const detail = current.details ? { applicant_id: current.user.id, ...current.details } : null;
+        return respond(single ? detail : detail ? [detail] : []);
+      }
+      const entries = current.entries[kind];
+      if (!entries) return fail("not_found", 404);
+      if (req.method === "POST") {
+        if (body.applicant_id !== current.user.id) return fail("not_allowed", 403);
+        const entry = { ...body, id: randomUUID() };
+        entries.push(entry);
+        if (kind === "experience" && current.details) current.details.no_work_experience = false;
+        return respond(single ? entry : [entry], 201);
+      }
+      if (url.searchParams.get("applicant_id") !== `eq.${current.user.id}`) return fail("not_allowed", 403);
+      if (req.method === "GET") return respond(entries);
+      const index = entries.findIndex(({ id }) => url.searchParams.get("id") === `eq.${id}`);
+      if (index < 0) return respond([]);
+      if (req.method === "PATCH") Object.assign(entries[index], body);
+      const result = req.method === "DELETE" ? entries.splice(index, 1) : [entries[index]];
+      return respond(single ? result[0] : result);
+    }
 
     switch (url.pathname) {
       case "/auth/v1/signup": {
@@ -159,7 +230,7 @@ export function createAuthMock() {
           res.writeHead(204).end();
           return;
         }
-        return respond(current.profile ? [current.profile] : []);
+        return respond(single ? current.profile : current.profile ? [current.profile] : []);
       default:
         return fail("unexpected_mock_request", 404);
     }

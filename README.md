@@ -11,13 +11,15 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. Job cards contain fictional demonstration listings. The account routes handle signup, sign-in, logout, and password recovery. Dashboard routes enforce roles and show placeholders for future hiring tools.
+Open http://localhost:3000. Job cards contain fictional demonstration listings. The account routes handle signup, sign-in, logout, and password recovery. The Applicant dashboard provides profile editing and private resume management. Employer and Admin dashboards are placeholders.
 
 ## Supabase
 
 Use `lib/supabase/client.ts` in Client Components and `lib/supabase/server.ts` in Server Components, Server Actions, and Route Handlers. Await the server factory so it can read the current request's cookies.
 
 Next.js 15 middleware refreshes Supabase session cookies. The server independently checks the authenticated user's profile and routes active accounts by role. See the [authentication guide](docs/authentication.md) for Google PKCE, email verification codes, password recovery templates, and the redirect allow list.
+
+For Applicant testing, use a disposable local Supabase instance or an approved staging project with all repository migrations applied. The Storage service must support the [operation-aware policy helpers](https://supabase.com/docs/guides/storage/schema/helper-functions). Set `SUPABASE_RESUME_STORAGE_KEY` in the server environment to that project's Supabase secret key or local service-role key. It is used only for guarded resume writes. Open the app at `APP_ORIGIN` so the resume mutation origin check succeeds. Remove a user's resume through the Storage API before administratively deleting their account, since deleting a profile only cascades to the PostgreSQL records.
 
 ## Checks
 
@@ -26,5 +28,7 @@ npm run lint
 npm run typecheck
 npm run build
 ```
+
+With the test dependencies configured as described in the [authentication guide](docs/authentication.md#local-verification), run `node tests/applicant/database.mjs` for Applicant RLS and Storage policy tests. The existing browser suite also exercises profile edits, completion, and resume management using mock Supabase.
 
 The three office images in `public/images/landing` are original generated images optimized as WebP.

@@ -9,6 +9,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require(require.resolve("playwright-core", {
   paths: [process.env.SMARTHIRE_TEST_TOOLS ?? process.cwd()],
 }));
+const { PDFDocument } = require("pdf-lib");
 const mock = createAuthMock();
 const bind = async (server) => {
   server.listen(0, "127.0.0.1");
@@ -25,6 +26,7 @@ const dev = spawn(process.execPath, [require.resolve("next/dist/bin/next"), "dev
     ...process.env,
     NEXT_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${apiPort}`,
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_mock",
+    SUPABASE_RESUME_STORAGE_KEY: "sb_secret_mock",
     APP_ORIGIN: base,
     AUTH_RECOVERY_SECRET: "mock-only-recovery-secret-32-characters",
     NEXT_TELEMETRY_DISABLED: "1",
@@ -56,6 +58,7 @@ try {
     logs += `Browser request failed: ${new URL(request.url()).pathname} ${request.failure()?.errorText}\n`;
   });
   page.setDefaultTimeout(25000);
+  page.setDefaultNavigationTimeout(60000);
   const open = (path) => page.goto(base + path, { waitUntil: "load" });
   const at = (path) => page.waitForURL((url) => url.pathname === path);
   const text = (message) => page.getByText(message, { exact: false }).first().waitFor();
@@ -78,6 +81,7 @@ try {
     await open(path);
     await at("/login");
   }
+  assert.equal((await page.request.get(base + "/applicant/resume")).status(), 401);
 
   await open("/signup");
   await page.getByRole("button", { name: "Continue with Google" }).waitFor();
@@ -144,6 +148,109 @@ try {
   await at("/applicant");
   await text("Applicant Dashboard");
   assert.equal(mock.accounts.get(emailFor("applicant")).profile.display_name, "Sample Applicant");
+  const completion = (score) => page.locator(`progress[value="${score}"]`).waitFor();
+  const profileNavigation = page.getByRole("navigation", { name: "Applicant profile sections" });
+  const openSection = (section) => profileNavigation.locator(`a[href="#${section}"]`).click();
+  await completion(0);
+  assert.equal(await profileNavigation.locator('[aria-disabled="true"]').count(), 4);
+  await page.evaluate(() => { window.location.hash = "resume"; });
+  await page.waitForURL((url) => url.hash === "#personal");
+  await page.setViewportSize({ width: 390, height: 780 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByLabel("Professional headline").fill("Junior developer");
+  await page.getByLabel("City or region").fill("Manila");
+  await button("Save personal information");
+  await completion(20);
+  await page.locator("#education").waitFor();
+  assert.equal(await page.locator("#personal").isVisible(), false);
+  assert.equal(await profileNavigation.locator('[href="#education"]').getAttribute("aria-current"), "step");
+  for (const entry of [
+    { section: "education", next: "experience", action: "education", fields: { institution: "City University", credential: "BS IT", start_date: "2024-08-01" } },
+    { section: "experience", next: "skills", action: "experience", fields: { employer: "Sample Studio", job_title: "Intern", start_date: "2025-06-01" } },
+    { section: "skills", next: "resume", action: "skill", fields: { name: "TypeScript" } },
+  ]) {
+    const section = page.locator(`#${entry.section}`);
+    if (entry.section === "experience") {
+      await section.getByRole("button", { name: "I don’t have work experience yet" }).click();
+      await page.locator("#skills").waitFor();
+      assert.equal(mock.accounts.get(emailFor("applicant")).details.no_work_experience, true);
+      await openSection("experience");
+      await section.getByRole("button", { name: "Undo no-experience choice" }).waitFor();
+      await section.locator("summary").filter({ hasText: `Add ${entry.action}` }).click();
+    } else if (entry.section === "skills") {
+      await section.getByText("Communication", { exact: true }).click();
+      await section.getByText("Microsoft Excel", { exact: true }).click();
+      await section.getByRole("button", { name: "Add selected skills" }).click();
+      await page.locator("#resume").waitFor();
+      await openSection("skills");
+    }
+    const entryForm = section.locator("form").filter({ has: page.getByRole("button", { name: `Add ${entry.action}`, exact: true }) });
+    await entryForm.locator(`[name="${Object.keys(entry.fields)[0]}"]`).waitFor();
+    for (const [field, value] of Object.entries(entry.fields)) await entryForm.locator(`[name="${field}"]`).fill(value);
+    if (entry.section === "education") {
+      await section.locator('[name="end_date"]').fill("2023-08-01");
+      await section.getByRole("button", { name: "Add education", exact: true }).click();
+      await section.getByText("End date must be on or after the start date.", { exact: true }).waitFor();
+      await completion(20);
+      assert.equal(await section.locator('[name="institution"]').inputValue(), entry.fields.institution);
+      await section.locator('[name="end_date"]').fill("");
+    }
+    await section.getByRole("button", { name: `Add ${entry.action}`, exact: true }).click();
+    if (entry.section === "experience") {
+      await section.getByText("Saved.", { exact: true }).waitFor();
+      assert.equal(mock.accounts.get(emailFor("applicant")).details.no_work_experience, false);
+      await openSection("skills");
+    } else if (entry.section === "skills") {
+      await section.getByText("Saved.", { exact: true }).waitFor();
+    } else {
+      await page.locator(`#${entry.next}`).waitFor();
+    }
+  }
+  await completion(80);
+  await openSection("skills");
+  await page.locator("#skills summary").filter({ hasText: "TypeScript" }).click();
+  await page.locator("#skills details").filter({ hasText: "TypeScript" }).locator('[name="name"]').fill("JavaScript");
+  await page.locator("#skills").getByRole("button", { name: "Save changes" }).click();
+  await page.locator("#skills summary").filter({ hasText: "JavaScript" }).waitFor();
+
+  await page.getByRole("link", { name: "Continue to Resume" }).click();
+  await page.goBack();
+  await page.locator("#skills").waitFor();
+  await page.goForward();
+  await page.locator("#resume").waitFor();
+  await page.reload();
+  const resume = page.locator("#resume");
+  await resume.waitFor();
+  assert.equal((await page.request.post(base + "/applicant/resume", {
+    headers: { origin: base, "content-type": "application/pdf" }, data: Buffer.from("not a PDF"),
+  })).status(), 422);
+  assert.equal((await page.request.post(base + "/applicant/resume", {
+    headers: { origin: base, "content-type": "application/pdf" }, data: Buffer.alloc(5 * 1024 * 1024 + 1),
+  })).status(), 413);
+  for (const [index, label] of ["Upload resume", "Replace resume"].entries()) {
+    const pdf = await PDFDocument.create();
+    pdf.addPage([600, 800 + index]);
+    const bytes = Buffer.from(await pdf.save());
+    await resume.locator('input[type="file"]').setInputFiles({ name: "resume.pdf", mimeType: "application/pdf", buffer: bytes });
+    await resume.getByRole("button", { name: label }).click();
+    await completion(100);
+    await text("Profile setup complete");
+    await resume.getByText("Resume saved.", { exact: true }).waitFor();
+    const downloaded = await page.request.get(base + "/applicant/resume");
+    assert.equal(downloaded.status(), 200);
+    assert.deepEqual(await downloaded.body(), bytes);
+  }
+  page.once("dialog", (dialog) => dialog.accept());
+  await resume.getByRole("button", { name: "Remove resume" }).click();
+  await completion(80);
+  assert.equal((await page.request.get(base + "/applicant/resume")).status(), 404);
+  await openSection("skills");
+  await page.locator("#skills summary").filter({ hasText: "JavaScript" }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.locator("#skills").getByRole("button", { name: "Remove entry" }).click();
+  await page.locator("#skills summary").filter({ hasText: "JavaScript" }).waitFor({ state: "detached" });
+  await completion(80);
   for (const path of ["/login", "/signup", "/employer", "/admin"]) {
     await open(path);
     await at("/applicant");
@@ -184,6 +291,7 @@ try {
   await text("Your account could not be verified.");
   await logIn("employer");
   await at("/employer");
+  assert.equal((await page.request.get(base + "/applicant/resume")).status(), 403);
   await open("/admin");
   await at("/employer");
   await open("/applicant");
@@ -264,7 +372,7 @@ try {
   await open("/applicant");
   await at("/login");
   await text("This account is suspended.");
-  console.log("PASS: mocked browser signup, OTP validation and 60-second resend, Google PKCE and callback errors, role checks, session persistence, refresh, logout and recovery");
+  console.log("PASS: mocked browser Auth, Applicant profile edits and completion, and private resume upload, replacement, download and removal");
 } catch (error) {
   console.error(logs.slice(-4500));
   throw error;

@@ -1,0 +1,71 @@
+"use client";
+
+import { startTransition, useActionState, useRef, type FormEvent } from "react";
+import type { EntryValues, ProfileFormState } from "@/lib/applicant/profile";
+
+export type ProfileField = {
+  name: string;
+  label: string;
+  type?: "date" | "tel" | "textarea";
+  required?: boolean;
+  maxLength?: number;
+};
+
+type ProfileAction = (state: ProfileFormState, form: FormData) => Promise<ProfileFormState>;
+const control = "min-w-0 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 min-h-11";
+
+export function ProfileForm({ action, fields, values, label, clearOnSave }: {
+  action: ProfileAction;
+  fields: readonly ProfileField[];
+  values?: EntryValues;
+  label: string;
+  clearOnSave?: boolean;
+}) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const [state, dispatch, pending] = useActionState(async (previous: ProfileFormState, data: FormData) => {
+    const result = await action(previous, data);
+    if (clearOnSave && result.saved) formRef.current?.reset();
+    return result;
+  }, {});
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    startTransition(() => dispatch(data));
+  }
+
+  return (
+    <form ref={formRef} method="post" onSubmit={submit} className="grid gap-4" aria-busy={pending}>
+      <fieldset disabled={pending} className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+        {fields.map(({ name, label: fieldLabel, type, required, maxLength }) => (
+          <label key={name} className={`grid min-w-0 gap-1 text-sm font-semibold ${type === "textarea" ? "sm:col-span-2" : ""}`}>
+            <span>{fieldLabel}{!required && <span className="muted font-normal"> (optional)</span>}</span>
+            {type === "textarea" ? (
+              <textarea name={name} defaultValue={values?.[name] ?? ""} maxLength={maxLength} rows={3} className={control} />
+            ) : (
+              <input name={name} type={type ?? "text"} defaultValue={values?.[name] ?? ""} required={required}
+                maxLength={maxLength} className={control} />
+            )}
+          </label>
+        ))}
+      </fieldset>
+      <div className="flex flex-wrap items-center gap-3">
+        <button className="button primary" disabled={pending}>{pending ? "Saving…" : label}</button>
+        {state.error && <span className="auth-error text-sm" role="alert">{state.error}</span>}
+        {state.saved && !pending && <span className="muted text-sm" role="status">Saved.</span>}
+      </div>
+    </form>
+  );
+}
+
+export function RemoveEntryForm({ action }: { action: ProfileAction }) {
+  const [state, dispatch, pending] = useActionState(action, {});
+  return (
+    <form action={dispatch} className="mt-3 flex flex-wrap items-center gap-3"
+      onSubmit={(event) => { if (!window.confirm("Remove this entry from your profile?")) event.preventDefault(); }}>
+      <button className="button outline" disabled={pending}>{pending ? "Removing…" : "Remove entry"}</button>
+      {state.error && <span className="auth-error text-sm" role="alert">{state.error}</span>}
+    </form>
+  );
+}
