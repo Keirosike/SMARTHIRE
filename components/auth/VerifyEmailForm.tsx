@@ -12,7 +12,7 @@ export function VerifyEmailForm({ resendAt, serverNow }: { resendAt: number; ser
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    input.current?.focus();
+    if (window.matchMedia("(pointer: fine)").matches) input.current?.focus();
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);

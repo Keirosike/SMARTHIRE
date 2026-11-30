@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { savePersonal } from "./actions";
 import { EntrySection } from "@/components/applicant/EntrySection";
 import { ProfileForm, type ProfileField } from "@/components/applicant/ProfileForm";
@@ -7,6 +8,7 @@ import { requireRole } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { profileCompletion } from "@/lib/applicant/profile";
 import { resumeBucket, resumeFilename } from "@/lib/applicant/resume-storage";
+import { resumeUploadMaxBytes } from "@/lib/applicant/resume-validation";
 
 const personalFields: ProfileField[] = [
   { name: "display_name", label: "Display name", required: true, maxLength: 120 },
@@ -55,7 +57,8 @@ export default async function Page() {
     { id: "skills", title: "Skills", complete: !!skills.data?.length,
       content: <EntrySection kind="skills" entries={skills.data ?? []} /> },
     { id: "resume", title: "Resume", complete: hasResume,
-      content: <ResumeSection hasResume={hasResume} storageAvailable={!storage.error} /> },
+    content: <ResumeSection hasResume={hasResume} storageAvailable={!storage.error} uploadMaxBytes={resumeUploadMaxBytes}
+      analysisAvailable={Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_MODEL)} /> },
   ];
   const completion = profileCompletion(sections.map(({ complete }) => complete));
 
@@ -64,7 +67,14 @@ export default async function Page() {
       <div className="mx-auto w-full max-w-6xl px-4 sm:px-8">
         <header className="mb-7 rounded-2xl border border-blue-100 bg-blue-50 p-5 sm:p-8">
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Applicant Dashboard</h1>
-          <p className="muted mt-1">Manage your SmartHire profile and resume.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Link className="button outline" href="/jobs">Browse jobs</Link>
+            <Link className="button outline" href="/applicant/applications">My applications</Link>
+          </div>
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+            <p className="muted">Manage your SmartHire profile and resume.</p>
+            <Link className="text-sm font-semibold text-blue-800 underline underline-offset-2" href="/employer-registration">Employer access</Link>
+          </div>
         </header>
         {failed ? (
           <p className="card" role="alert">Your profile could not be loaded. Refresh the page to try again.</p>

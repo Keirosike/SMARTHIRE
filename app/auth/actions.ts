@@ -3,8 +3,9 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { dashboards, getAccount, getAuthenticatedAccount } from "@/lib/auth/session";
+import { getAccount, getAuthenticatedAccount } from "@/lib/auth/session";
 import { authUrl } from "@/lib/auth/config";
+import { accountDestination, setGoogleEmployerIntent } from "@/lib/auth/employer-intent";
 import { clearRecovery, hasRecovery, startRecovery } from "@/lib/auth/recovery";
 import { clearPendingSignup, getPendingSignup, setPendingSignup } from "@/lib/auth/pending-signup";
 import {
@@ -23,7 +24,7 @@ async function saveApplicantName(client: Client, account: ActiveAccount) {
   }
 }
 
-export async function register(_: AuthFormState, formData: FormData): Promise<AuthFormState> {
+async function registerAccount(employer: boolean, formData: FormData): Promise<AuthFormState> {
   const result = registration.safeParse(Object.fromEntries(formData));
   if (!result.success) return { fields: z.flattenError(result.error).fieldErrors };
 
@@ -43,8 +44,16 @@ export async function register(_: AuthFormState, formData: FormData): Promise<Au
     await client.auth.signOut({ scope: "local" });
     return { error: "Email verification is temporarily unavailable. Please try again later." };
   }
-  await setPendingSignup(result.data.email);
+  await setPendingSignup(result.data.email, employer);
   redirect("/verify-email");
+}
+
+export async function register(_: AuthFormState, formData: FormData) {
+  return registerAccount(false, formData);
+}
+
+export async function registerEmployer(_: AuthFormState, formData: FormData) {
+  return registerAccount(true, formData);
 }
 
 export async function verifySignupCode(_: AuthFormState, formData: FormData): Promise<AuthFormState> {
@@ -68,7 +77,7 @@ export async function verifySignupCode(_: AuthFormState, formData: FormData): Pr
     redirect(`/login?status=${account.status}`);
   }
   await saveApplicantName(client, account);
-  redirect(dashboards[account.role]);
+  redirect(accountDestination(account.role, pending.employer === true));
 }
 
 export async function resendSignupCode(): Promise<AuthFormState & { resendAt?: number }> {
@@ -80,24 +89,33 @@ export async function resendSignupCode(): Promise<AuthFormState & { resendAt?: n
 
   const client = await createClient();
   const { error } = await client.auth.resend({ type: "signup", email: pending.email });
-  const resendAt = await setPendingSignup(pending.email);
+  const resendAt = await setPendingSignup(pending.email, pending.employer);
   if (error?.status === 0 || (error?.status ?? 0) >= 500) {
     return { error: "Email is temporarily unavailable. Please try again later.", resendAt };
   }
   return { message: "If your signup is pending, a new code will arrive shortly.", resendAt };
 }
 
-export async function startGoogle(): Promise<AuthFormState> {
+async function startGoogleFor(employer: boolean): Promise<AuthFormState> {
   const client = await createClient();
   const { data, error } = await client.auth.signInWithOAuth({
     provider: "google",
     options: { redirectTo: authUrl("/auth/callback").href, skipBrowserRedirect: true },
   });
   if (error || !data.url) return { error: "Google sign-in is temporarily unavailable. Please try again." };
+  await setGoogleEmployerIntent(employer);
   redirect(data.url);
 }
 
-export async function login(_: AuthFormState, formData: FormData): Promise<AuthFormState> {
+export async function startGoogle() {
+  return startGoogleFor(false);
+}
+
+export async function startEmployerGoogle() {
+  return startGoogleFor(true);
+}
+
+async function signIn(employer: boolean, formData: FormData): Promise<AuthFormState> {
   const result = credentials.safeParse(Object.fromEntries(formData));
   if (!result.success) return { fields: z.flattenError(result.error).fieldErrors };
 
@@ -117,7 +135,15 @@ export async function login(_: AuthFormState, formData: FormData): Promise<AuthF
   }
 
   await saveApplicantName(client, account);
-  redirect(dashboards[account.role]);
+  redirect(accountDestination(account.role, employer));
+}
+
+export async function login(_: AuthFormState, formData: FormData) {
+  return signIn(false, formData);
+}
+
+export async function loginEmployer(_: AuthFormState, formData: FormData) {
+  return signIn(true, formData);
 }
 
 export async function requestPasswordReset(_: AuthFormState, formData: FormData): Promise<AuthFormState> {

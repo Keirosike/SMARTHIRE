@@ -1,0 +1,228 @@
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { PGlite } = require(require.resolve("@electric-sql/pglite", {
+  paths: [process.env.SMARTHIRE_TEST_TOOLS ?? process.cwd()],
+}));
+const db = new PGlite();
+const run = (sql) => db.exec(sql);
+const rows = async (sql) => (await db.query(sql)).rows;
+const id = (n) => `00000000-0000-0000-0000-0000000000${String(n).padStart(2, "0")}`;
+const as = (n, aal = "aal1") => run(`reset role; set role authenticated;
+  select set_config('request.jwt.claim.sub', '${id(n)}', false), set_config('request.jwt.claim.aal', '${aal}', false)`);
+const save = (name, website = "null") => `select public.save_my_company('${name}', 'Retail', 'Local business', 'Manila', ${website}, 'contact@example.test', null) as id`;
+
+try {
+  await run(`
+    create role anon; create role authenticated; create role service_role bypassrls;
+    create schema auth; grant usage on schema auth to authenticated;
+    create table auth.users (id uuid primary key, raw_user_meta_data jsonb, email text,
+      email_confirmed_at timestamptz, is_anonymous boolean not null default false);
+    create function auth.uid() returns uuid language sql stable as $$
+      select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
+    $$;
+    create function auth.jwt() returns jsonb language sql stable as $$
+      select jsonb_build_object('aal', current_setting('request.jwt.claim.aal', true))
+    $$;
+    create schema storage; grant usage on schema storage to anon, authenticated;
+    create function storage.allow_any_operation(operations text[]) returns boolean language sql stable as $$
+      select coalesce(current_setting('storage.operation',true) = any(operations),false)
+    $$;
+    create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+    create table storage.objects (bucket_id text, name text);
+    alter table storage.objects enable row level security;
+    grant select, insert, update, delete on storage.objects to anon, authenticated;
+    create policy unrelated_storage_policy on storage.objects for all to public using (true) with check (true);
+    select set_config('storage.operation','object.get_authenticated',false);
+  `);
+  const migrations = readdirSync("supabase/migrations").filter((name) => name.endsWith(".sql")).sort();
+  const phase5 = "20261130000100_employer_management.sql";
+  for (const migration of migrations.filter((name) => name < phase5)) await run(readFileSync(`supabase/migrations/${migration}`, "utf8"));
+
+  await run(`
+    insert into auth.users (id,email,email_confirmed_at) values
+      ${[1, 2, 3, 4, 5, 6, 7].map((n) => `('${id(n)}','${n}@example.test',${n === 5 ? "null" : "now()"})`).join(",")};
+    update profiles set role='admin' where id='${id(1)}';
+    update profiles set role='employer' where id in ('${id(3)}', '${id(4)}');
+    update profiles set account_status='suspended' where id='${id(6)}';
+    insert into companies (id,name,slug) values ('${id(90)}','Legacy company','legacy-company');
+    insert into company_members (company_id,profile_id) values ('${id(90)}','${id(4)}');
+  `);
+  for (const migration of migrations.filter((name) => name >= phase5)) await run(readFileSync(`supabase/migrations/${migration}`, "utf8"));
+  assert.deepEqual(await rows(`select owner_profile_id from companies where id='${id(90)}'`), [{ owner_profile_id: null }]);
+
+  await as(2);
+  await assert.rejects(run("insert into employer_requests (company_name,acknowledgement) values ('Company One',false)"), { code: "23514" });
+  await assert.rejects(run(`insert into employer_requests (applicant_id,company_name,acknowledgement) values ('${id(7)}','Forged',true)`), { code: "42501" });
+  const [{ id: requestId }] = await rows("insert into employer_requests (company_name,acknowledgement) values ('Company One',true) returning id");
+  await assert.rejects(run("insert into employer_requests (company_name,acknowledgement) values ('Duplicate',true)"), { code: "23505" });
+  await assert.rejects(run(`select review_employer_request('${requestId}','approved')`), { code: "42501" });
+  await assert.rejects(run("update profiles set role='admin'"), { code: "42501" });
+  await assert.rejects(run(save("Unauthorized")), { code: "42501" });
+
+  await as(1);
+  assert.deepEqual(await rows("select id from employer_requests"), []);
+  await assert.rejects(run(`select review_employer_request('${requestId}','approved')`), { code: "42501" });
+  await assert.rejects(run(`update profiles set role='employer' where id='${id(2)}'`), { code: "42501" });
+  await as(1, "aal2");
+  assert.deepEqual(await rows("select id from employer_requests"), [{ id: requestId }]);
+  await assert.rejects(run(`update profiles set role='employer' where id='${id(2)}'`), { code: "42501" });
+  await run(`select review_employer_request('${requestId}','approved')`);
+  await assert.rejects(run(`select review_employer_request('${requestId}','approved')`), { code: "22023" });
+  assert.deepEqual(await rows(`select role from profiles where id='${id(2)}'`), [{ role: "employer" }]);
+  assert.deepEqual(await rows("select status, reviewed_by from employer_requests"), [{ status: "approved", reviewed_by: id(1) }]);
+
+  await as(2);
+  const [{ id: companyOne }] = await rows(save("Company One"));
+  assert.deepEqual(await rows(save("Company One edited")), [{ id: companyOne }]);
+  assert.deepEqual(await rows("select name, owner_profile_id, website from companies"),
+    [{ name: "Company One edited", owner_profile_id: id(2), website: null }]);
+  await assert.rejects(run(save("Unsafe website", "'javascript:invalid'")), { code: "23514" });
+  await assert.rejects(run("update profiles set role='admin'"), { code: "42501" });
+  await assert.rejects(run("insert into companies(name,slug) values ('Forged','forged')"), { code: "42501" });
+
+  await as(3);
+  const [{ id: companyTwo }] = await rows(save("Company Two"));
+  assert.deepEqual(await rows("select name from companies"), [{ name: "Company Two" }]);
+  assert.deepEqual(await rows(`update companies set name='Forged' where id='${companyOne}' returning id`), []);
+  assert.deepEqual(await rows("select company_id from company_members"), [{ company_id: companyTwo }]);
+  assert.deepEqual(await rows("select id from employer_requests"), []);
+  await as(4);
+  assert.deepEqual(await rows("select name from companies"), [{ name: "Legacy company" }]);
+  await assert.rejects(run(save("Cannot claim legacy company")), { code: "42501" });
+
+  await as(1, "aal2");
+  await assert.rejects(run(`insert into company_members(company_id,profile_id) values ('${companyTwo}','${id(2)}')`), { code: "23505" });
+  await assert.rejects(run(`delete from company_members where profile_id='${id(2)}'`), { code: "23503" });
+  await run(`reset role; insert into storage.objects values
+    ('company-logos','${companyOne}/logo.webp'), ('company-logos','${companyTwo}/logo.webp'),
+    ('company-logos','${id(90)}/logo.webp')`);
+  await as(2);
+  assert.deepEqual(await rows("select name from storage.objects"), [{ name: `${companyOne}/logo.webp` }]);
+  await assert.rejects(run(`insert into storage.objects values ('company-logos','${companyOne}/logo.webp')`), { code: "42501" });
+  await run("select set_config('storage.operation','object.sign',false)");
+  assert.deepEqual(await rows("select name from storage.objects"), []);
+  await run("select set_config('storage.operation','object.get_authenticated',false)");
+  const onboarding = (step, fields) => run(`select save_company_onboarding_step('${step}', '${JSON.stringify(fields)}')`);
+  const information = { name: "Company One edited", industry: "Retail", description: "Local business",
+    company_type: "Sole proprietorship", company_size: "1–10", year_established: "2001" };
+  const gate = async (allowed) => assert.deepEqual(
+    await rows(`select smarthire_private.can_publish_company_jobs('${companyOne}') as allowed`), [{ allowed }],
+  );
+  const evidence = (submission) => `${companyOne}/${submission}/registration.pdf`;
+  const submit = (submission) => run(`select submit_company_verification('${companyOne}','${submission}','DTI','1234',false)`);
+  const review = (submission, decision, reason = "null") => run(`select review_company_verification('${submission}','${decision}',${reason})`);
+  const publish = `select publish_job('${companyOne}', 'Workshop assistant', 'Manila', 'Help with customer orders', array['Communication','Excel']) as id`;
+  await gate(false);
+  await assert.rejects(run(publish), { code: "42501" });
+  await assert.rejects(submit(id(91)), { code: "42501" });
+  await onboarding("information", information);
+  await onboarding("contact", { business_address: "24 Elm Street", city: "Manila", province: "Metro Manila",
+    contact_email: "company@example.test", contact_phone: "0212345678" });
+  await onboarding("representative", { full_name: "Sample Representative", designation: "Manager",
+    business_email: "manager@example.test", contact_number: "0212345678" });
+  assert.deepEqual(await rows("select location, website, social_url from companies"), [{ location: "Manila", website: null, social_url: null }]);
+  await gate(false);
+  await assert.rejects(submit(id(91)), { code: "22023" });
+  await assert.rejects(run(`insert into storage.objects values ('company-verification-documents','${evidence(id(91))}')`), { code: "42501" });
+  await run(`reset role; insert into storage.objects values
+    ('company-verification-documents','${evidence(id(91))}'), ('company-verification-documents','${evidence(id(92))}')`);
+  await as(2);
+  await submit(id(91));
+  await assert.rejects(submit(id(92)), { code: "23505" });
+  await assert.rejects(review(id(91), "verified"), { code: "42501" });
+  // Owner roles are pinned by membership. Simulate an original submitter now serving as Admin.
+  await run(`reset role; update company_verifications set submitted_by='${id(1)}' where id='${id(91)}'`);
+  await as(1, "aal2");
+  await assert.rejects(review(id(91), "verified"), { code: "22023" });
+  await run(`reset role; update company_verifications set submitted_by='${id(2)}' where id='${id(91)}'`);
+  await as(2);
+  assert.deepEqual(await rows("select name from storage.objects where bucket_id='company-verification-documents'"), [{ name: evidence(id(91)) }]);
+  await run("select set_config('storage.operation','object.sign',false)");
+  assert.deepEqual(await rows("select name from storage.objects where bucket_id='company-verification-documents'"), []);
+  await run("select set_config('storage.operation','object.get_authenticated',false)");
+  await as(3);
+  assert.deepEqual(await rows("select id from company_verifications"), []);
+  assert.deepEqual(await rows("select full_name from company_representatives"), []);
+  assert.deepEqual(await rows("select name from storage.objects where bucket_id='company-verification-documents'"), []);
+  await assert.rejects(submit(id(92)), { code: "42501" });
+  await as(1);
+  assert.deepEqual(await rows("select id from company_verifications"), []);
+  await assert.rejects(review(id(91), "verified"), { code: "42501" });
+  await as(1, "aal2");
+  assert.deepEqual(await rows("select name from storage.objects where bucket_id='company-verification-documents'"), [{ name: evidence(id(91)) }]);
+  await assert.rejects(review(id(91), "rejected"), { code: "23514" });
+  await review(id(91), "rejected", "'Registration number is unclear'");
+  await as(2);
+  assert.deepEqual(await rows("select rejection_reason from company_verifications"), [{ rejection_reason: "Registration number is unclear" }]);
+  await submit(id(92));
+  await gate(false);
+  await as(1, "aal2");
+  await review(id(92), "verified");
+  await as(2);
+  await gate(true);
+  const [{ id: job }] = await rows(publish);
+  const apply = `select apply_for_job('${job}',true)`;
+  await assert.rejects(run(apply), { code: "42501" });
+  await run("reset role; set role anon");
+  assert.deepEqual(await rows("select title from jobs"), [{ title: "Workshop assistant" }]);
+  await assert.rejects(rows("select contact_email from job_applications"), { code: "42501" });
+  await as(5);
+  await assert.rejects(run(apply), { code: "42501" });
+  await as(6);
+  await assert.rejects(run(apply), { code: "42501" });
+  await as(7);
+  await run("select save_applicant_details('Fictional Applicant','Assistant','Manila',null,null)");
+  await run("select add_applicant_skills(array['Communication','Unrelated'])");
+  await assert.rejects(run(`select apply_for_job('${job}',false)`), { code: "42501" });
+  await run(apply);
+  await assert.rejects(run(apply), { code: "23505" });
+  assert.deepEqual(await rows("select matched_skills, required_skill_count, status from job_applications"),
+    [{ matched_skills: ["communication"], required_skill_count: 2, status: "submitted" }]);
+  assert.deepEqual(await rows("update job_applications set status='shortlisted' returning status"), []);
+  await as(3);
+  assert.deepEqual(await rows("select contact_email from job_applications"), []);
+  await assert.rejects(run(`select close_job('${job}')`), { code: "42501" });
+  await as(2);
+  assert.deepEqual(await rows("update job_applications set status='shortlisted' returning status"), [{ status: "shortlisted" }]);
+  await run(`select close_job('${job}')`);
+  await as(7);
+  assert.deepEqual(await rows("select id from jobs"), []);
+  assert.deepEqual(await rows("select status, job_title from job_applications"), [{ status: "shortlisted", job_title: "Workshop assistant" }]);
+  await assert.rejects(run(apply), { code: "22023" });
+  await as(2);
+  await onboarding("information", { ...information, name: "Changed company identity" });
+  await gate(false);
+  await onboarding("information", information);
+  await gate(false);
+  await run(`reset role; update profiles set account_status='suspended' where id='${id(2)}'`);
+  await as(2);
+  assert.deepEqual(await rows("select name from companies"), []);
+  assert.deepEqual(await rows("select name from storage.objects"), []);
+  await assert.rejects(run(save("Suspended owner")), { code: "42501" });
+  for (const n of [5, 6]) {
+    await as(n);
+    await assert.rejects(run("insert into employer_requests (company_name,acknowledgement) values ('Ineligible',true)"), { code: "42501" });
+  }
+  await as(7);
+  const [{ id: declineId }] = await rows("insert into employer_requests (company_name,acknowledgement) values ('Company Three',true) returning id");
+  await as(1, "aal2");
+  await run(`select review_employer_request('${declineId}','declined')`);
+  await as(7);
+  assert.deepEqual(await rows("select status from employer_requests"), [{ status: "declined" }]);
+  assert.deepEqual(await rows("select role from profiles"), [{ role: "applicant" }]);
+  await run("reset role; set role anon");
+  await assert.rejects(rows("select * from employer_requests"), { code: "42501" });
+  assert.deepEqual(await rows("select name from storage.objects"), []);
+
+  console.log("PASS: Employer request isolation, Admin MFA, approved role changes, one-company ownership, company isolation, and private logo policies");
+  console.log("PASS: Company onboarding, private evidence isolation, MFA decisions, rejection, resubmission, and publication gate");
+  console.log("PASS: Verified job publication, public listing, consent, application isolation, skill matching, shortlisting, and closure");
+} catch (error) {
+  console.error(error.message, error.code ?? "", error.query ?? "");
+  process.exitCode = 1;
+} finally {
+  await db.close();
+}

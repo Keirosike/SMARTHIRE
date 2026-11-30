@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Logo } from "./Logo";
 
 const columns = [
-  { title: "Applicants", links: [["Browse Jobs", "#jobs"], ["Create Account", "/signup"], ["My Applications", "/applicant"]] },
+  { title: "Applicants", links: [["Browse Jobs", "/jobs"], ["Create Account", "/signup"], ["My Applications", "/applicant/applications"]] },
   { title: "Employers", links: [["Employer Portal", "/employer"], ["Recruitment Features", "#features"], ["How It Works", "#process"]] },
   { title: "Resources", links: [["About Us", "#about"], ["Privacy Policy", "#privacy"], ["Terms and Conditions", "#terms"], ["Contact Us", "#contact"]] },
 ];

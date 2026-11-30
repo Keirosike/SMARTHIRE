@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Briefcase, Check, FileText, GraduationCap, LockKeyhole, UserRound, Wrench } from "lucide-react";
+import { DashboardDisclosure } from "@/components/shared/DashboardDisclosure";
 
 const icons = { personal: UserRound, education: GraduationCap, experience: Briefcase, skills: Wrench, resume: FileText };
 type SectionId = keyof typeof icons;
@@ -78,7 +79,8 @@ export function ProfileNavigation({ sections, completion }: { sections: ProfileS
             </progress>
           )}
         </div>
-        <nav aria-label="Applicant profile sections" className="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-1">
+        <DashboardDisclosure label="Profile steps">
+        <nav aria-label="Applicant profile sections" className="grid gap-1 min-[360px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-1">
           {sections.map(({ id, title, complete }, step) => {
             const Icon = icons[id];
             const isCurrent = id === current.id;
@@ -101,6 +103,7 @@ export function ProfileNavigation({ sections, completion }: { sections: ProfileS
             );
           })}
         </nav>
+        </DashboardDisclosure>
       </aside>
       <div ref={content} tabIndex={-1} className="min-w-0 scroll-mt-24"
         role="region" aria-label={current.title}>

@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { authUrl } from "@/lib/auth/config";
 import { clearPendingSignup } from "@/lib/auth/pending-signup";
 import { clearRecovery } from "@/lib/auth/recovery";
-import { dashboards, getAccount } from "@/lib/auth/session";
+import { getAccount } from "@/lib/auth/session";
+import { accountDestination, consumeGoogleEmployerIntent } from "@/lib/auth/employer-intent";
 import { createClient } from "@/lib/supabase/server";
 
 function goTo(path: string) {
@@ -13,17 +14,19 @@ function goTo(path: string) {
 }
 
 export async function GET(request: Request) {
+  const employer = await consumeGoogleEmployerIntent();
   const params = new URL(request.url).searchParams;
-  if (params.get("error") === "access_denied") return goTo("/login?status=google-cancelled");
+  const loginPath = employer ? "/employer-registration" : "/login";
+  if (params.get("error") === "access_denied") return goTo(`${loginPath}?status=google-cancelled`);
 
   const code = params.get("code");
   if (params.has("error") || params.has("error_code") || !code || code.length > 512) {
-    return goTo("/login?status=google-error");
+    return goTo(`${loginPath}?status=google-error`);
   }
 
   const client = await createClient();
   const { data, error } = await client.auth.exchangeCodeForSession(code);
-  if (error || !data.session) return goTo("/login?status=google-error");
+  if (error || !data.session) return goTo(`${loginPath}?status=google-error`);
 
   await clearRecovery();
   const account = await getAccount(client);
@@ -32,5 +35,5 @@ export async function GET(request: Request) {
     return goTo(`/login?status=${account.status}`);
   }
   await clearPendingSignup();
-  return goTo(dashboards[account.role]);
+  return goTo(accountDestination(account.role, employer));
 }

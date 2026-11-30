@@ -1,0 +1,294 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { mkdtempSync } from "node:fs";
+import { createServer } from "node:net";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PDFDocument } from "pdf-lib";
+import { createAuthMock, emailFor } from "../auth/mock-supabase.mjs";
+
+const require = createRequire(import.meta.url);
+const { chromium } = require(require.resolve("playwright-core", {
+  paths: [process.env.SMARTHIRE_TEST_TOOLS ?? process.cwd()],
+}));
+const widths = [320, 360, 375, 390, 412, 768, 1024, 1280, 1440];
+const screenshots = mkdtempSync(join(tmpdir(), "smarthire-responsive-"));
+const mock = createAuthMock();
+mock.server.listen(0, "127.0.0.1");
+await once(mock.server, "listening");
+const api = `http://127.0.0.1:${mock.server.address().port}`;
+const reservation = createServer();
+reservation.listen(0, "127.0.0.1");
+await once(reservation, "listening");
+const port = reservation.address().port;
+const base = `http://127.0.0.1:${port}`;
+await new Promise((resolve) => reservation.close(resolve));
+const worker = spawn(process.execPath, [require.resolve("next/dist/bin/next"), "dev", "--hostname", "127.0.0.1", "--port", String(port)], {
+  env: {
+    ...process.env,
+    NEXT_PUBLIC_SUPABASE_URL: api,
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_mock",
+    AUTH_RECOVERY_SECRET: "mock-only-recovery-secret-32-characters",
+    GEMINI_API_KEY: "gemini_fixture_key",
+    GEMINI_MODEL: "gemini-fixture",
+    NODE_OPTIONS: [process.env.NODE_OPTIONS, "--import=" + new URL("../auth/mock-gemini.mjs", import.meta.url)].filter(Boolean).join(" "),
+    NEXT_TELEMETRY_DISABLED: "1",
+    APP_ORIGIN: base,
+  },
+  stdio: ["ignore", "pipe", "pipe"],
+});
+let logs = "";
+worker.stdout.on("data", (chunk) => { logs += chunk; });
+worker.stderr.on("data", (chunk) => { logs += chunk; });
+
+async function checkLayout(page, label) {
+  const problems = await page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    const issues = [];
+    if (document.documentElement.scrollWidth > width + 1) issues.push(`page width ${document.documentElement.scrollWidth} > ${width}`);
+    const visible = (element) => {
+      const closed = element.closest("details:not([open])");
+      if (closed && element.closest("summary")?.parentElement !== closed) return false;
+      return element.getClientRects().length > 0 && !element.closest(".sr-only,[aria-hidden='true']")
+        && getComputedStyle(element).visibility !== "hidden";
+    };
+    const items = [...document.querySelectorAll("main :is(h1,h2,h3,p,button,summary,a,input,select,textarea,progress), header :is(button,a), footer a")]
+      .filter(visible);
+    const labelOf = (el) => el.getAttribute("aria-label") ?? (el.textContent?.trim().slice(0, 46) || el.tagName);
+    for (const element of items) {
+      const { left, right, width: size } = element.getBoundingClientRect();
+      if (size > 1 && (left < -1 || right > width + 1)) issues.push(`out of bounds: ${labelOf(element)}`);
+      if (element.matches("button,summary") && element.clientWidth && element.scrollWidth > element.clientWidth + 2) {
+        issues.push(`clipped control: ${labelOf(element)}`);
+      }
+    }
+    const controls = items.filter((element) => element.matches("button,a,input,select,textarea,summary")
+      && !element.closest(".auth-password,.auth-code-entry"));
+    for (let i = 0; i < controls.length; i++) {
+      const first = controls[i];
+      const a = first.getBoundingClientRect();
+      for (const second of controls.slice(i + 1)) {
+        if (first.contains(second) || second.contains(first)) continue;
+        const b = second.getBoundingClientRect();
+        // Ignore sticky header overlap with content at another scroll position.
+        if (first.closest("header.site-header") !== second.closest("header.site-header")) continue;
+        if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 4
+          && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 4) {
+          issues.push(`overlap: ${labelOf(first)} / ${labelOf(second)}`);
+        }
+      }
+    }
+    return [...new Set(issues)].slice(0, 8);
+  });
+  assert.deepEqual(problems, [], label);
+}
+
+let browser;
+try {
+  await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error("Next.js startup timed out")), 60000);
+    worker.once("exit", (code) => { clearTimeout(timeout); reject(new Error(`Next.js exited: ${code}`)); });
+    worker.stdout.on("data", () => {
+      if (logs.includes("Ready in")) { clearTimeout(timeout); resolve(); }
+    });
+  });
+  browser = await chromium.launch({ channel: process.env.SMARTHIRE_BROWSER ?? "chrome" });
+
+  async function newPage(account, aal) {
+    const context = await browser.newContext({ reducedMotion: "reduce" });
+    if (account) {
+      const session = mock.createSession(account, undefined, aal);
+      await context.addCookies([{
+        name: "sb-127-auth-token", value: "base64-" + Buffer.from(JSON.stringify(session)).toString("base64url"),
+        url: base, sameSite: "Lax",
+      }]);
+    }
+    const page = await context.newPage();
+    page.setDefaultNavigationTimeout(60000);
+    page.setDefaultTimeout(20000);
+    return page;
+  }
+
+  const guest = await newPage();
+  const applicantRecord = mock.account("responsive-applicant");
+  applicantRecord.profile.display_name = "Sample Applicant";
+  applicantRecord.details = { headline: "Junior developer", location: "Manila" };
+  applicantRecord.entries.education = [{ id: randomUUID(), institution: "Sample institution", credential: "BS IT", start_date: "2025-01-01" }];
+  applicantRecord.details.no_work_experience = true;
+  applicantRecord.entries.skills = [{ id: randomUUID(), name: "Technical Writing" }];
+  const applicant = await newPage(applicantRecord);
+  const pdf = await PDFDocument.create();
+  pdf.addPage();
+  mock.resumes.set(applicantRecord.user.id + "/resume.pdf", Buffer.from(await pdf.save()));
+  if (process.env.VERCEL === "1") {
+    const oversized = await applicant.request.post(base + "/applicant/resume", {
+      headers: { origin: base, "content-type": "application/pdf" }, data: Buffer.alloc(4 * 1024 * 1024 + 1),
+    });
+    assert.equal(oversized.status(), 413);
+    assert.equal((await oversized.json()).error, "Use a PDF up to 4 MiB.");
+    const download = await applicant.request.get(base + "/applicant/resume");
+    assert.equal(download.status(), 200);
+    assert.deepEqual(await download.body(), mock.resumes.get(applicantRecord.user.id + "/resume.pdf"));
+    console.log("PASS: Vercel resume upload limit and streamed private download");
+  }
+  const analysisRoute = base + "/applicant/resume/analysis";
+  assert.equal((await guest.request.post(analysisRoute, { headers: { origin: base } })).status(), 403);
+  assert.equal((await applicant.request.post(analysisRoute, { headers: { origin: base } })).status(), 400);
+  const employerRecord = mock.accounts.get(emailFor("employer"));
+  employerRecord.company = { id: randomUUID(), owner_profile_id: employerRecord.user.id, name: "Sample Company",
+    industry: "Professional services", description: "A local employer.", company_size: "1–10", company_type: "Sole proprietorship",
+    identity_version: 1, business_address: "24 Elm Street", city: "Manila", province: "Metro Manila",
+    contact_email: "contact@example.test", contact_phone: "0212345678", website: null, social_url: null };
+  employerRecord.representative = { full_name: "Sample Representative", designation: "Manager",
+    business_email: "manager@example.test", contact_number: "0212345678" };
+  const employer = await newPage(employerRecord);
+  const sampleJob = { id: randomUUID(), company_id: employerRecord.company.id, company_name: "Sample Company",
+    title: "Fictional Workshop Assistant", location: "Manila", description: "Prepare fictional customer orders.",
+    required_skills: ["communication", "spreadsheet reporting"], closed_at: null };
+  mock.jobs.push(sampleJob);
+  const employerSetup = await newPage(mock.account("responsive-employer-setup", "employer"));
+  mock.verifications.push({ id: randomUUID(), company_id: employerRecord.company.id, company_name: employerRecord.company.name,
+    company_type: "Sole proprietorship", identity_version: 1, registration_type: "DTI",
+    registration_number: "2026-" + "1".repeat(60), has_permit: true, status: "pending" });
+  const uploadRecord = mock.account("responsive-verification-upload", "employer");
+  uploadRecord.company = { ...employerRecord.company, id: randomUUID(), owner_profile_id: uploadRecord.user.id };
+  uploadRecord.representative = employerRecord.representative;
+  const verificationUpload = await newPage(uploadRecord);
+  const adminRecord = mock.accounts.get(emailFor("admin"));
+  adminRecord.user.factors = [{ id: randomUUID(), factor_type: "totp", status: "verified" }];
+  const adminMfa = await newPage(adminRecord);
+  const adminSetup = await newPage(mock.account("responsive-admin-setup", "admin"));
+  const admin = await newPage(adminRecord, "aal2");
+  mock.employerRequests.push({ id: randomUUID(), company_name: "Sample Small Business with a Long Company Name",
+    applicant_id: applicantRecord.user.id, profiles: applicantRecord.profile, status: "pending" });
+  const otp = await newPage();
+  await otp.context().addCookies([{
+    name: "smarthire-signup", value: encodeURIComponent(JSON.stringify({ email: "sample-long-address-for-testing@example.test", resendAt: Date.now() })),
+    url: base, sameSite: "Lax",
+  }]);
+  const recovery = await newPage();
+  const recoveryResponse = await fetch(`${api}/auth/v1/recover?redirect_to=${encodeURIComponent(base + "/auth/confirm")}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: emailFor("responsive-applicant") }),
+  });
+  assert.equal(recoveryResponse.ok, true);
+  await recovery.goto(mock.recoveryEmails.get(emailFor("responsive-applicant")));
+  await recovery.getByRole("button", { name: "Continue", exact: true }).click();
+  await recovery.waitForURL((url) => url.pathname === "/reset-password");
+
+  async function open(page, path, expected) {
+    await page.goto(base + path, { waitUntil: "load" });
+    await page.getByRole("heading", { name: expected, exact: true }).waitFor();
+  }
+
+  const screens = [
+    [guest, "/", "Find your next opportunity.", "landing", [375, 1440]],
+    [guest, "/jobs", "Jobs", "jobs", [390]],
+    [guest, "/jobs/" + sampleJob.id, sampleJob.title, "job-detail", [320]],
+    [guest, "/login", "Sign in", "login", [390]],
+    [guest, "/signup", "Create an applicant account", "signup", []],
+    [guest, "/employer-registration", "Employer registration", "employer-registration", []],
+    [guest, "/employer-registration?mode=sign-in", "Sign in for Employer access", "employer-sign-in", []],
+    [guest, "/forgot-password", "Reset your password", "forgot-password", []],
+    [guest, "/auth/confirm?type=recovery&token_hash=fixture", "Continue to password reset", "recovery-confirm", []],
+    [guest, "/auth/confirm", "This link is invalid or expired", "invalid-recovery", []],
+    [recovery, "/reset-password", "Choose a new password", "reset-password", [360]],
+    [otp, "/verify-email", "Verify your email", "otp", [320]],
+    [applicant, "/applicant#personal", "Personal information", "applicant-personal", [390]],
+    [applicant, "/applicant#education", "Education", "applicant-education", []],
+    [applicant, "/applicant#experience", "Work experience", "applicant-experience", []],
+    [applicant, "/applicant#skills", "Skills", "applicant-skills", []],
+    [applicant, "/applicant#resume", "Resume", "applicant-resume", []],
+    [applicant, "/employer-registration", "Employer access", "employer-request", []],
+    [applicant, "/applicant/applications", "My applications", "applications", [390]],
+    [employer, "/employer?step=information", "Company information", "employer", [768]],
+    [employer, "/employer/jobs", "Manage jobs", "employer-jobs", [320]],
+    [employer, "/employer?step=contact", "Location and contact details", "company-contact", [390]],
+    [employer, "/employer?step=representative", "Employer representative", "company-representative", [768]],
+    [employer, "/employer?step=verification", "Company verification", "company-verification", [390, 1440]],
+    [verificationUpload, "/employer?step=verification", "Company verification", "verification-upload", [320, 768]],
+    [employerSetup, "/employer", "Employer Dashboard", "company-onboarding", []],
+    [admin, "/admin", "Pending requests", "admin", [360]],
+    [adminMfa, "/admin", "Verify your authenticator", "mfa", [320]],
+    [adminSetup, "/admin", "Verify your authenticator", "mfa-setup", [360]],
+  ];
+
+  let checks = 0;
+  for (const [page, path, heading, name, shots] of screens) {
+    await open(page, path, heading);
+    if (name === "landing") await page.locator(".job-details summary").first().click();
+    if (name === "applicant-education") await page.locator("#education summary").first().click();
+    if (name === "applicant-experience") await page.locator("#experience summary").filter({ hasText: "Add experience" }).click();
+    if (name === "applicant-resume") {
+      await page.getByText("Get AI resume feedback", { exact: true }).click();
+      await page.getByRole("checkbox", { name: /send my resume PDF/ }).check();
+      await page.getByRole("button", { name: "Analyze resume" }).click();
+      await page.getByText(/Describe your workshop responsibilities/).waitFor();
+    }
+    if (name === "mfa-setup") await page.getByRole("button", { name: "Set up an authenticator" }).click();
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 850 });
+      await checkLayout(page, `${name} at ${width}px`);
+      if (name === "landing" && width <= 1050) {
+        const menu = page.getByRole("button", { name: "Open menu" });
+        await menu.press("Enter");
+        await page.getByRole("navigation", { name: "Main navigation" }).waitFor();
+        await checkLayout(page, `expanded landing menu at ${width}px`);
+        await page.keyboard.press("Escape");
+        await menu.waitFor();
+        assert.equal(await menu.getAttribute("aria-expanded"), "false");
+        assert.equal(await menu.evaluate((el) => el === document.activeElement), true);
+      }
+      if (["applicant-personal", "employer", "company-onboarding"].includes(name)) {
+        const disclosureName = name === "applicant-personal" ? "Profile steps" : "Onboarding steps";
+        const disclosure = page.getByRole("button", { name: disclosureName });
+        if (width < 1024) {
+          await disclosure.click();
+          await page.getByRole("button", { name: disclosureName, expanded: false }).waitFor();
+          await disclosure.click();
+          await page.getByRole("button", { name: disclosureName, expanded: true }).waitFor();
+        } else {
+          assert.equal(await disclosure.isVisible(), false);
+        }
+      }
+      if (name === "otp") {
+        assert.equal(await page.locator(".auth-code-slots span").count(), 6);
+        assert.equal(await page.locator(".auth-code-slots").evaluate((el) => el.scrollWidth <= el.clientWidth), true);
+      }
+      if (shots.includes(width)) {
+        await page.screenshot({ path: join(screenshots, `${name}-${width}.png`), fullPage: name !== "landing" || width < 768 });
+      }
+      checks++;
+    }
+    const shortControls = { signup: ["#confirmPassword", "Create applicant account"],
+      otp: ["#signup-code", "Verify email"], "reset-password": ["#confirmPassword", "Update password"],
+      mfa: ['[name="code"]', "Verify code"] };
+    if (shortControls[name]) {
+      const [input, button] = shortControls[name];
+      await page.setViewportSize({ width: 360, height: 420 });
+      await page.locator(input).focus();
+      await page.getByRole("button", { name: button, exact: true }).click({ trial: true });
+      await checkLayout(page, `${name} in shortened viewport`);
+    }
+    console.log(`PASS: ${name} at all ${widths.length} widths`);
+  }
+  console.log(`PASS: ${checks} viewport checks. Screenshots: ${screenshots}`);
+} catch (error) {
+  console.error(logs.slice(-3500));
+  throw error;
+} finally {
+  await browser?.close();
+  if (worker.exitCode === null) {
+    const exited = once(worker, "exit");
+    if (process.platform === "win32") execFileSync("taskkill.exe", ["/pid", String(worker.pid), "/t", "/f"], { stdio: "ignore" });
+    else worker.kill();
+    await exited;
+  }
+  mock.server.closeAllConnections();
+  await new Promise((resolve) => mock.server.close(resolve));
+}

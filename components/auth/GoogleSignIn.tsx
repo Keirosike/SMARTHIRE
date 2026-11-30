@@ -2,10 +2,10 @@
 
 import { useActionState } from "react";
 import Image from "next/image";
-import { startGoogle } from "@/app/auth/actions";
+import { startEmployerGoogle, startGoogle } from "@/app/auth/actions";
 
-export function GoogleSignIn() {
-  const [state, submit, pending] = useActionState(startGoogle, {});
+export function GoogleSignIn({ employer = false }: { employer?: boolean }) {
+  const [state, submit, pending] = useActionState(employer ? startEmployerGoogle : startGoogle, {});
   return (
     <div className="auth-provider">
       <form action={submit}>

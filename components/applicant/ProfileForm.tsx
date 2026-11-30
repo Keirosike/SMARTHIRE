@@ -6,9 +6,10 @@ import type { EntryValues, ProfileFormState } from "@/lib/applicant/profile";
 export type ProfileField = {
   name: string;
   label: string;
-  type?: "date" | "tel" | "textarea";
+  type?: "date" | "tel" | "email" | "url" | "textarea";
   required?: boolean;
   maxLength?: number;
+  options?: readonly string[];
 };
 
 type ProfileAction = (state: ProfileFormState, form: FormData) => Promise<ProfileFormState>;
@@ -36,13 +37,18 @@ export function ProfileForm({ action, fields, values, label, clearOnSave }: {
   }
 
   return (
-    <form ref={formRef} method="post" onSubmit={submit} className="grid gap-4" aria-busy={pending}>
+    <form ref={formRef} method="post" onSubmit={submit} className="grid min-w-0 gap-4" aria-busy={pending}>
       <fieldset disabled={pending} className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
-        {fields.map(({ name, label: fieldLabel, type, required, maxLength }) => (
+        {fields.map(({ name, label: fieldLabel, type, required, maxLength, options }) => (
           <label key={name} className={`grid min-w-0 gap-1 text-sm font-semibold ${type === "textarea" ? "sm:col-span-2" : ""}`}>
             <span>{fieldLabel}{!required && <span className="muted font-normal"> (optional)</span>}</span>
-            {type === "textarea" ? (
-              <textarea name={name} defaultValue={values?.[name] ?? ""} maxLength={maxLength} rows={3} className={control} />
+            {options ? (
+              <select name={name} required={required} defaultValue={values?.[name] ?? ""} className={control}>
+                <option value="">Choose an option</option>
+                {options.map((option) => <option key={option}>{option}</option>)}
+              </select>
+            ) : type === "textarea" ? (
+              <textarea name={name} required={required} defaultValue={values?.[name] ?? ""} maxLength={maxLength} rows={3} className={control} />
             ) : (
               <input name={name} type={type ?? "text"} defaultValue={values?.[name] ?? ""} required={required}
                 maxLength={maxLength} className={control} />

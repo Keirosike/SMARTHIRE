@@ -31,3 +31,9 @@ The private schema stays outside the Data API's exposed schemas. Its policy help
 Test signed-out grants, applicant signup with forged role metadata, applicant self-escalation, admin self-suspension, company isolation across two employers, suspension and reactivation, duplicate memberships, role changes with existing memberships, and Auth deletion cascades. Compare target-project grants and existing Auth triggers before applying the migration. Review query behavior through the deployed Data API as well as SQL because API exposure settings are project-specific.
 
 References [Supabase RLS](https://supabase.com/docs/guides/database/postgres/row-level-security) and [Supabase user management](https://supabase.com/docs/guides/auth/managing-user-data).
+
+## Employer MVP additions
+
+After the Employer migration, verified active Applicants can submit and read their own requests. A verified active Admin with an AAL2 session is required to list or review other users’ requests. The reviewed Employer promotion and its audit fields are committed together. Direct authenticated changes to platform roles require Admin MFA, and direct promotions to Employer go through request review.
+
+Each Employer can have one company membership. Employers read only their company, and the owner can save its profile through the vetted database function. The deferred ownership reference requires the owner to be one of that company’s members. Legacy companies retain their memberships and are unassigned until an owner is explicitly approved. The private logo bucket permits scoped Employer reads and reserves writes for the guarded server upload route. See the [Employer management guide](employer-management.md).

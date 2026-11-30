@@ -1,6 +1,7 @@
 import { PDFDocument } from "pdf-lib";
 
 export const resumeMaxBytes = 5 * 1024 * 1024;
+export const resumeUploadMaxBytes = process.env.VERCEL === "1" ? 4 * 1024 * 1024 : resumeMaxBytes;
 export const resumeMimeType = "application/pdf";
 
 export async function isValidResume(bytes: Uint8Array) {

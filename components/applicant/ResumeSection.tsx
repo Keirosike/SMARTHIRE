@@ -2,12 +2,20 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { UploadField } from "@/components/shared/UploadField";
+import { ResumeAnalysis } from "./ResumeAnalysis";
 
-export function ResumeSection({ hasResume, storageAvailable }: { hasResume: boolean; storageAvailable: boolean }) {
+export function ResumeSection({ hasResume, storageAvailable, uploadMaxBytes, analysisAvailable = false }: {
+  hasResume: boolean;
+  storageAvailable: boolean;
+  uploadMaxBytes: number;
+  analysisAvailable?: boolean;
+}) {
   const router = useRouter();
   const [pending, setPending] = useState<"upload" | "remove">();
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
+  const uploadLimit = uploadMaxBytes / (1024 * 1024);
 
   async function changeResume(file?: File) {
     setPending(file ? "upload" : "remove");
@@ -42,6 +50,11 @@ export function ResumeSection({ hasResume, storageAvailable }: { hasResume: bool
       setError("Choose a PDF file.");
       return;
     }
+    if (file.size > uploadMaxBytes) {
+      setStatus("");
+      setError("Use a PDF up to " + uploadLimit + " MiB.");
+      return;
+    }
     if (await changeResume(file)) form.reset();
   }
 
@@ -50,7 +63,7 @@ export function ResumeSection({ hasResume, storageAvailable }: { hasResume: bool
       <h2 id="resume-title" className="text-xl font-bold">Resume</h2>
       {!storageAvailable ? <p role="status">Resume storage is temporarily unavailable.</p> : (
         <>
-          <p>Upload one PDF up to 5 MiB. Uploading a new file replaces your current resume.</p>
+          <p>Upload one PDF up to {uploadLimit} MiB. Uploading a new file replaces your current resume.</p>
           {hasResume && (
             <div className="flex flex-wrap items-center gap-3">
               <a className="button outline" href="/applicant/resume">Download resume</a>
@@ -61,14 +74,12 @@ export function ResumeSection({ hasResume, storageAvailable }: { hasResume: bool
             </div>
           )}
           <form onSubmit={upload} className="flex flex-wrap items-end gap-3">
-            <label className="grid min-w-0 max-w-full gap-1 text-sm font-semibold">
-              <span>Choose a PDF</span>
-              <input type="file" name="resume" accept=".pdf,application/pdf" required disabled={!!pending} className="max-w-full text-sm" />
-            </label>
+            <UploadField label="Choose a PDF" name="resume" accept=".pdf,application/pdf" disabled={!!pending} />
             <button className="button primary" disabled={!!pending}>
               {pending === "upload" ? "Uploading…" : hasResume ? "Replace resume" : "Upload resume"}
             </button>
           </form>
+          {hasResume && analysisAvailable && <ResumeAnalysis />}
         </>
       )}
       {error && <div className="auth-error text-sm" role="alert">{error}</div>}

@@ -1,0 +1,69 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireRole } from "@/lib/auth/session";
+import { getEmployerCompany } from "@/lib/employer/server";
+import { createClient } from "@/lib/supabase/server";
+import type { ProfileFormState } from "@/lib/applicant/profile";
+
+const listing = z.object({
+  title: z.string().trim().min(1).max(160),
+  location: z.string().trim().min(1).max(160),
+  description: z.string().trim().min(1).max(6000),
+  skills: z.string().transform((value) => value.split(",").map((skill) => skill.trim()).filter(Boolean))
+    .pipe(z.array(z.string().max(80)).min(1).max(12)),
+});
+
+export async function publishJob(_: ProfileFormState, data: FormData): Promise<ProfileFormState> {
+  const { user } = await requireRole("employer");
+  const input = listing.safeParse(Object.fromEntries(data));
+  if (!input.success) return { error: "Enter the job details and up to 12 comma-separated skills." };
+  const client = await createClient();
+  const { company } = await getEmployerCompany(client, user.id);
+  if (!company || company.owner_profile_id !== user.id) return { error: "Company ownership is required." };
+  const { title, location, description, skills } = input.data;
+  const { error } = await client.rpc("publish_job", {
+    target: company.id, job_title: title, job_location: location, job_description: description, skills,
+  });
+  if (error) return { error: error.code === "42501" ? "Complete company onboarding and get verified before publishing." : "The listing could not be published." };
+  revalidatePath("/jobs");
+  revalidatePath("/employer/jobs");
+  return { saved: true };
+}
+
+export async function applyForJob(id: string, _: ProfileFormState, data: FormData): Promise<ProfileFormState> {
+  await requireRole("applicant");
+  if (!z.uuid().safeParse(id).success || data.get("consent") !== "on") return { error: "Confirm what you want to share before applying." };
+  const client = await createClient();
+  const { error } = await client.rpc("apply_for_job", { target: id, share_contact: true });
+  if (error?.code === "23505") return { error: "You already applied for this job." };
+  if (error) return { error: "Application could not be submitted. Check that the job is open and your profile has a display name." };
+  revalidatePath("/jobs/" + id);
+  revalidatePath("/applicant/applications");
+  return { saved: true };
+}
+
+export async function closeJob(id: string): Promise<ProfileFormState> {
+  await requireRole("employer");
+  if (!z.uuid().safeParse(id).success) return { error: "Choose a valid job." };
+  const client = await createClient();
+  const { error } = await client.rpc("close_job", { target: id });
+  if (error) return { error: "The job could not be closed." };
+  revalidatePath("/jobs");
+  revalidatePath("/jobs/" + id);
+  revalidatePath("/employer/jobs");
+  return { saved: true };
+}
+
+export async function reviewApplication(job: string, applicant: string, _: ProfileFormState, data: FormData): Promise<ProfileFormState> {
+  await requireRole("employer");
+  const status = z.enum(["submitted", "shortlisted", "declined"]).safeParse(data.get("status"));
+  if (!status.success || !z.uuid().safeParse(job).success || !z.uuid().safeParse(applicant).success) return { error: "Choose a valid status." };
+  const client = await createClient();
+  const { data: changed, error } = await client.from("job_applications").update({ status: status.data })
+    .eq("job_id", job).eq("applicant_id", applicant).select("job_id").maybeSingle();
+  if (error || !changed) return { error: "The status could not be saved." };
+  revalidatePath("/employer/jobs");
+  return { saved: true };
+}

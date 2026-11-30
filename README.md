@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. Job cards contain fictional demonstration listings. The account routes handle signup, sign-in, logout, and password recovery. The Applicant dashboard provides profile editing and private resume management. Employer and Admin dashboards are placeholders.
+Open http://localhost:3000. Job cards contain fictional demonstration listings. The account routes handle signup, sign-in, logout, and password recovery. Applicants can manage their profile and resume. Employers can request access and manage an approved company profile. Admins review Employer requests after verifying an authenticator. See the [Employer setup and deployment guide](docs/employer-management.md).
 
 ## Supabase
 
@@ -29,6 +29,6 @@ npm run typecheck
 npm run build
 ```
 
-With the test dependencies configured as described in the [authentication guide](docs/authentication.md#local-verification), run `node tests/applicant/database.mjs` for Applicant RLS and Storage policy tests. The existing browser suite also exercises profile edits, completion, and resume management using mock Supabase.
+With the test dependencies configured as described in the [authentication guide](docs/authentication.md#local-verification), run `node tests/auth/database.mjs`, `node tests/applicant/database.mjs`, and `node tests/employer/database.mjs` for database regressions. The combined `node tests/auth/browser.mjs` suite also exercises authentication, both dashboards, Admin MFA, and private file management using mock Supabase.
 
 The three office images in `public/images/landing` are original generated images optimized as WebP.

@@ -16,6 +16,13 @@ export function createAuthMock() {
   const oauthCodes = new Map();
   const calls = [];
   const resumes = new Map();
+  const logos = new Map();
+  const employerRequests = [];
+  const verifications = [];
+  const jobs = [];
+  const applications = [];
+  const evidence = new Map();
+  const challenges = new Map();
   let refreshes = 0;
   let googleAccount = "google-new";
 
@@ -36,21 +43,32 @@ export function createAuthMock() {
   account("unverified", "applicant", "active", false);
   account("missing").profile = null;
 
-  function createSession(record, sessionId = randomUUID()) {
+  function createSession(record, sessionId = randomUUID(), aal = "aal1") {
     const expiresAt = Math.floor(Date.now() / 1000) + 3600;
-    const claims = { sub: record.user.id, session_id: sessionId, exp: expiresAt, role: "authenticated" };
+    const claims = { sub: record.user.id, session_id: sessionId, exp: expiresAt, role: "authenticated", aal };
     const header = Buffer.from('{"alg":"HS256","typ":"JWT"}').toString("base64url");
     const payload = Buffer.from(JSON.stringify(claims)).toString("base64url");
     const signature = createHmac("sha256", "local-test-only").update(`${header}.${payload}`).digest("base64url");
     const access = `${header}.${payload}.${signature}`;
     const refresh = randomUUID();
-    sessions.set(access, { record, sessionId, refresh, access });
+    sessions.set(access, { record, sessionId, refresh, access, aal });
     return { access_token: access, refresh_token: refresh, token_type: "bearer", expires_in: 3600,
       expires_at: expiresAt, user: record.user };
   }
 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, "http://127.0.0.1");
+    if (req.headers.origin) {
+      res.setHeader("Access-Control-Allow-Origin", req.headers.origin);
+      res.setHeader("Vary", "Origin");
+    }
+    if (req.method === "OPTIONS") {
+      res.writeHead(204, {
+        "Access-Control-Allow-Headers": req.headers["access-control-request-headers"] ?? "",
+        "Access-Control-Allow-Methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
+      }).end();
+      return;
+    }
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     const raw = Buffer.concat(chunks);
@@ -70,7 +88,197 @@ export function createAuthMock() {
 
     const isApplicant = current?.profile?.role === "applicant"
       && current.profile.account_status === "active" && current.user.email_confirmed_at;
+    const isEmployer = current?.profile?.role === "employer"
+      && current.profile.account_status === "active" && current.user.email_confirmed_at;
+    const isAdmin = current?.profile?.role === "admin" && current.profile.account_status === "active";
+    const canReview = isAdmin && session.aal === "aal2";
     const single = req.headers.accept === "application/vnd.pgrst.object+json";
+    if (url.pathname === "/rest/v1/rpc/publish_job") {
+      if (!isEmployer || current.company?.id !== body.target ||
+        verifications.find((row) => row.company_id === body.target)?.status !== "verified") return fail("42501", 403);
+      const id = randomUUID();
+      jobs.unshift({ id, company_id: body.target, company_name: current.company.name, title: body.job_title,
+        location: body.job_location, description: body.job_description, required_skills: body.skills.map((skill) => skill.toLowerCase()),
+        closed_at: null });
+      return respond(id);
+    }
+    if (url.pathname === "/rest/v1/rpc/apply_for_job") {
+      const job = jobs.find(({ id, closed_at }) => id === body.target && !closed_at);
+      if (!isApplicant || !body.share_contact || !job) return fail("42501", 403);
+      if (applications.some((row) => row.job_id === job.id && row.applicant_id === current.user.id)) return fail("23505", 409);
+      applications.push({ job_id: job.id, applicant_id: current.user.id, applicant_name: current.profile.display_name,
+        contact_email: current.user.email, job_title: job.title, company_name: job.company_name, matched_skills: [],
+        required_skill_count: job.required_skills.length, status: "submitted", submitted_at: new Date().toISOString() });
+      return respond(null);
+    }
+    if (url.pathname === "/rest/v1/rpc/close_job") {
+      const job = jobs.find(({ id }) => id === body.target);
+      if (!isEmployer || !job || job.company_id !== current.company?.id) return fail("42501", 403);
+      job.closed_at = new Date().toISOString();
+      return respond(null);
+    }
+    if (url.pathname === "/rest/v1/jobs") {
+      const visible = jobs.filter((job) => (!job.closed_at || (isEmployer && current.company?.id === job.company_id))
+        && (!url.searchParams.has("closed_at") || !job.closed_at)
+        && ["id", "company_id"].every((key) => !url.searchParams.has(key) || url.searchParams.get(key) === `eq.${job[key]}`))
+        .map((job) => ({ ...job, job_applications: isEmployer && current.company?.id === job.company_id ?
+          applications.filter(({ job_id }) => job_id === job.id) : [] }));
+      return respond(single ? visible[0] : visible);
+    }
+    if (url.pathname === "/rest/v1/job_applications") {
+      const visible = applications.filter((row) => ((req.method === "GET" && isApplicant && row.applicant_id === current.user.id) ||
+        (isEmployer && jobs.some(({ id, company_id }) => id === row.job_id && company_id === current.company?.id)))
+        && ["job_id", "applicant_id"].every((key) => !url.searchParams.has(key) || url.searchParams.get(key) === `eq.${row[key]}`));
+      if (req.method === "PATCH") visible.forEach((row) => { row.status = body.status; });
+      return respond(single ? visible[0] : visible);
+    }
+    const evidencePrefix = "/storage/v1/object/company-verification-documents";
+    const canReadEvidence = (row) => !!row && (canReview || (isEmployer && row.company_id === current.company?.id));
+    if (url.pathname.startsWith(evidencePrefix + "/")) {
+      const key = url.pathname.slice(evidencePrefix.length + 1);
+      const [companyId, submissionId] = key.split("/");
+      const row = verifications.find(({ company_id, id }) => company_id === companyId && id === submissionId);
+      if (req.method === "POST" && req.headers.apikey === "sb_secret_mock") {
+        evidence.set(key, raw);
+        return respond({ Id: randomUUID(), Key: key });
+      }
+      if (req.method === "GET" && canReadEvidence(row) && evidence.has(key)) {
+        res.writeHead(200, { "Content-Type": "application/pdf" }).end(evidence.get(key));
+        return;
+      }
+      return fail("not_found", 404);
+    }
+    if (url.pathname === evidencePrefix && req.method === "DELETE") {
+      if (req.headers.apikey !== "sb_secret_mock") return fail("not_allowed", 403);
+      body.prefixes.forEach((key) => evidence.delete(key));
+      return respond([]);
+    }
+    if (url.pathname === "/rest/v1/companies") {
+      if (!isEmployer || url.searchParams.get("id") !== `eq.${current.company?.id}`) return fail("not_allowed", 403);
+      return respond(single ? current.company : [current.company]);
+    }
+    if (url.pathname === "/rest/v1/company_representatives") {
+      return respond(isEmployer && current.representative ? [current.representative] : []);
+    }
+    if (url.pathname === "/rest/v1/company_verifications") {
+      const visible = verifications.filter((row) => canReadEvidence(row) && ["id", "status", "company_id"].every((key) =>
+        !url.searchParams.has(key) || url.searchParams.get(key) === `eq.${row[key]}`));
+      return respond(url.searchParams.get("limit") === "1" ? visible.slice(0, 1) : visible);
+    }
+    if (url.pathname === "/rest/v1/rpc/save_company_onboarding_step") {
+      if (!isEmployer) return fail("not_allowed", 403);
+      current.company ??= { id: randomUUID(), owner_profile_id: current.user.id, identity_version: 0 };
+      if (body.step === "representative") current.representative = body.fields;
+      else {
+        if (body.step === "information" && (body.fields.name !== current.company.name || body.fields.company_type !== current.company.company_type)) {
+          current.company.identity_version += 1;
+        }
+        Object.assign(current.company, body.fields);
+      }
+      return respond(current.company.id);
+    }
+    if (url.pathname === "/rest/v1/rpc/submit_company_verification") {
+      const company = current?.company;
+      if (!isEmployer || body.target !== company?.id || !current.representative) return fail("42501", 403);
+      if (verifications.some((row) => row.company_id === company.id && row.status === "pending")) return fail("23505", 409);
+      if (!evidence.has(`${company.id}/${body.submission}/registration.pdf`)) return fail("22023");
+      verifications.unshift({ id: body.submission, company_id: company.id, company_name: company.name, company_type: company.company_type,
+        identity_version: company.identity_version, registration_type: body.registration, registration_number: body.registration_id,
+        has_permit: body.permit, status: "pending", rejection_reason: null });
+      return respond(null);
+    }
+    if (url.pathname === "/rest/v1/rpc/review_company_verification") {
+      if (!canReview) return fail("42501", 403);
+      const row = verifications.find(({ id, status }) => id === body.submission && status === "pending");
+      if (!row) return fail("22023");
+      row.status = body.decision;
+      row.rejection_reason = body.decision === "rejected" ? body.reason : null;
+      return respond(null);
+    }
+    const companyPrefix = "/storage/v1/object/company-logos";
+    if (url.pathname.startsWith(companyPrefix + "/")) {
+      const key = url.pathname.slice(companyPrefix.length + 1);
+      if (req.method === "POST" && req.headers.apikey === "sb_secret_mock") {
+        logos.set(key, raw);
+        return respond({ Id: randomUUID(), Key: `company-logos/${key}` });
+      }
+      if (req.method === "GET" && req.headers.apikey === "sb_secret_mock" && logos.has(key)) {
+        res.writeHead(200, { "Content-Type": "image/webp" }).end(logos.get(key));
+        return;
+      }
+      // Reproduce the hosted Storage behavior where the session can list the logo but GET hides it.
+      return fail("not_found", 400);
+    }
+    if (url.pathname === "/storage/v1/object/list/company-logos") {
+      if (!isEmployer || body.prefix !== current.company?.id) return fail("not_allowed", 403);
+      return respond(!current.logoListingDenied && logos.has(`${body.prefix}/logo.webp`) ? [{ name: "logo.webp" }] : []);
+    }
+    if (url.pathname === companyPrefix && req.method === "DELETE") {
+      if (req.headers.apikey !== "sb_secret_mock") return fail("not_allowed", 403);
+      body.prefixes.forEach((key) => logos.delete(key));
+      return respond([]);
+    }
+    const factorRequest = /^\/auth\/v1\/factors\/([^/]+)\/(challenge|verify)$/.exec(url.pathname);
+    if (url.pathname === "/auth/v1/factors" && req.method === "POST") {
+      if (!isAdmin || body.factor_type !== "totp") return fail("not_allowed", 403);
+      const id = randomUUID();
+      current.user.factors = [{ id, factor_type: "totp", status: "unverified" }];
+      return respond({ id, type: "totp", totp: {
+        qr_code: '<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50"></svg>',
+        secret: "SYNTHETICFIXTURE",
+      } });
+    }
+    if (factorRequest && req.method === "POST") {
+      const [, factorId, operation] = factorRequest;
+      const factor = current?.user.factors?.find(({ id }) => id === factorId);
+      if (!isAdmin || !factor) return fail("not_allowed", 403);
+      if (operation === "challenge") {
+        const id = randomUUID();
+        challenges.set(id, factor.id);
+        return respond({ id, type: "totp", expires_at: Math.floor(Date.now() / 1000) + 60 });
+      }
+      if (challenges.get(body.challenge_id) !== factor.id || body.code !== "123456") return fail("mfa_verification_failed");
+      challenges.delete(body.challenge_id);
+      factor.status = "verified";
+      return respond(createSession(current, session.sessionId, "aal2"));
+    }
+    if (url.pathname === "/rest/v1/employer_requests") {
+      if (req.method === "POST") {
+        if (!isApplicant || body.acknowledgement !== true) return fail("not_allowed", 403);
+        if (employerRequests.some(({ applicant_id, status }) => applicant_id === current.user.id && status === "pending")) {
+          return fail("23505", 409);
+        }
+        employerRequests.unshift({ id: randomUUID(), company_name: body.company_name, applicant_id: current.user.id,
+          profiles: current.profile, status: "pending" });
+        return respond(null, 201);
+      }
+      const requestedId = url.searchParams.get("applicant_id");
+      const status = url.searchParams.get("status");
+      const visible = employerRequests.filter((request) =>
+        (canReview || current?.user.id === request.applicant_id)
+        && (!requestedId || requestedId === `eq.${request.applicant_id}`) && (!status || status === `eq.${request.status}`));
+      return respond(url.searchParams.get("limit") === "1" ? visible.slice(0, 1) : visible);
+    }
+    if (url.pathname === "/rest/v1/rpc/review_employer_request") {
+      if (!canReview) return fail("not_allowed", 403);
+      const request = employerRequests.find(({ id }) => id === body.p_request_id);
+      const applicant = [...accounts.values()].find(({ user }) => user.id === request?.applicant_id);
+      if (request?.status !== "pending" || applicant?.profile.role !== "applicant") return fail("not_pending", 409);
+      request.status = body.p_decision;
+      if (request.status === "approved") applicant.profile.role = "employer";
+      return respond(null);
+    }
+    if (url.pathname === "/rest/v1/company_members") {
+      if (!isEmployer || url.searchParams.get("profile_id") !== `eq.${current.user.id}`) return fail("not_allowed", 403);
+      return respond(current.company ? [{ company: current.company }] : []);
+    }
+    if (url.pathname === "/rest/v1/rpc/save_my_company") {
+      if (!isEmployer) return fail("not_allowed", 403);
+      const fields = Object.fromEntries(Object.entries(body).map(([key, value]) => [key.slice(2), value]));
+      current.company ??= { id: randomUUID(), owner_profile_id: current.user.id };
+      Object.assign(current.company, fields);
+      return respond(current.company.id);
+    }
     const resumePrefix = "/storage/v1/object/applicant-resumes";
     if (url.pathname.startsWith(resumePrefix + "/")) {
       const key = url.pathname.slice(resumePrefix.length + 1);
@@ -172,7 +380,7 @@ export function createAuthMock() {
           if (!previous) return fail("refresh_token_not_found");
           sessions.delete(previous.access);
           refreshes++;
-          return respond(createSession(previous.record, previous.sessionId));
+          return respond(createSession(previous.record, previous.sessionId, previous.aal));
         }
         const record = accounts.get(body.email);
         if (!record || record.password !== body.password) return fail("invalid_credentials");
@@ -237,7 +445,11 @@ export function createAuthMock() {
   });
 
   return {
-    server, accounts, calls, recoveryEmails, refreshCount: () => refreshes,
+    verifications,
+    resumes,
+    jobs,
+    applications,
+    server, accounts, calls, recoveryEmails, employerRequests, account, createSession, refreshCount: () => refreshes,
     expireSignupCode: (email) => signupCodes.delete(email),
     selectGoogleAccount: (name) => { googleAccount = name; },
   };

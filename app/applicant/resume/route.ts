@@ -3,7 +3,8 @@ import { getAccount } from "@/lib/auth/session";
 import { authUrl } from "@/lib/auth/config";
 import { createClient } from "@/lib/supabase/server";
 import { resumeBucket, resumePath, resumeWriter } from "@/lib/applicant/resume-storage";
-import { isValidResume, resumeMaxBytes, resumeMimeType } from "@/lib/applicant/resume-validation";
+import { isValidResume, resumeUploadMaxBytes, resumeMimeType } from "@/lib/applicant/resume-validation";
+import { readUpload } from "@/lib/http/read-upload";
 
 const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
 const failure = (error: string, status: number) => Response.json({ error }, { status, headers });
@@ -17,33 +18,12 @@ async function applicantSession() {
   return { client, userId: account.user.id };
 }
 
-async function readUpload(request: Request) {
-  const reader = request.body?.getReader();
-  if (!reader) return new Uint8Array();
-  const chunks: Uint8Array[] = [];
-  let length = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) return Buffer.concat(chunks, length);
-      length += value.byteLength;
-      if (length > resumeMaxBytes) {
-        await reader.cancel();
-        return null;
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-}
-
 export async function GET() {
   const session = await applicantSession();
   if (session.error) return session.error;
   const { data, error } = await session.client.storage.from(resumeBucket).download(resumePath(session.userId));
   if (error || !data) return failure("Resume unavailable.", 404);
-  return new Response(data, { headers: {
+  return new Response(data.stream(), { headers: {
     ...headers,
     "Content-Type": resumeMimeType,
     "Content-Disposition": 'attachment; filename="SmartHire-resume.pdf"',
@@ -55,14 +35,15 @@ export async function POST(request: Request) {
   const session = await applicantSession();
   if (session.error) return session.error;
   if (request.headers.get("content-type") !== resumeMimeType) return failure("Choose a PDF file.", 415);
-  if (Number(request.headers.get("content-length")) > resumeMaxBytes) return failure("Use a PDF up to 5 MiB.", 413);
+  const limitMessage = "Use a PDF up to " + resumeUploadMaxBytes / (1024 * 1024) + " MiB.";
+  if (Number(request.headers.get("content-length")) > resumeUploadMaxBytes) return failure(limitMessage, 413);
   let bytes;
   try {
-    bytes = await readUpload(request);
+    bytes = await readUpload(request, resumeUploadMaxBytes);
   } catch {
     return failure("Upload could not be read. Try again.", 400);
   }
-  if (bytes === null) return failure("Use a PDF up to 5 MiB.", 413);
+  if (bytes === null) return failure(limitMessage, 413);
   if (!await isValidResume(bytes)) return failure("Choose a readable PDF with at least one page.", 422);
 
   // Check again after consuming and validating the body, before using privileged Storage access.

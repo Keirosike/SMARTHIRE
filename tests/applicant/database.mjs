@@ -22,6 +22,9 @@ try {
     create function auth.uid() returns uuid language sql stable as $$
       select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
     $$;
+    create function auth.jwt() returns jsonb language sql stable as $$
+      select jsonb_build_object('aal', current_setting('request.jwt.claim.aal', true))
+    $$;
     create schema storage;
     grant usage on schema storage to anon, authenticated;
     create function storage.allow_any_operation(operations text[]) returns boolean language sql stable as $$

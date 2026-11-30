@@ -1,0 +1,31 @@
+name: MVP checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://build-fixture.example
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_build_fixture
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - name: Database regressions
+        run: |
+          export SMARTHIRE_TEST_TOOLS="$RUNNER_TEMP/smarthire-test-tools"
+          npm install --prefix "$SMARTHIRE_TEST_TOOLS" --no-save @electric-sql/pglite@0.6.0
+          node tests/auth/database.mjs
+          node tests/applicant/database.mjs
+          node tests/employer/database.mjs
+      - run: npm run build

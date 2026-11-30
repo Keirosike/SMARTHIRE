@@ -27,9 +27,10 @@ const labels = {
   confirmPassword: "Confirm password",
 };
 
-export function AuthForm({ mode, action }: {
+export function AuthForm({ mode, action, buttonLabel }: {
   mode: Mode;
   action: (state: AuthFormState, data: FormData) => Promise<AuthFormState>;
+  buttonLabel?: string;
 }) {
   const [state, submit, pending] = useActionState(action, {});
   const [showPassword, setShowPassword] = useState(false);
@@ -72,7 +73,7 @@ export function AuthForm({ mode, action }: {
           </div>
         );
       })}
-      <button className="button primary" type="submit" disabled={pending}>{pending ? "Please wait…" : submitLabel[mode]}</button>
+      <button className="button primary" type="submit" disabled={pending}>{pending ? "Please wait…" : buttonLabel ?? submitLabel[mode]}</button>
     </form>
   );
 }

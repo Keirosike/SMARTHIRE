@@ -7,7 +7,7 @@ export async function PortalLayout({ role, children }: { role: Role; children: R
   await requireRole(role);
   return (
     <section>
-      <header className="site-header">
+      <header className="site-header portal-site-header">
         <div className="wrap portal-header">
           <Logo />
           <SignOutForm />

@@ -16,11 +16,11 @@ export default async function Page() {
       <VerifyEmailForm resendAt={pending.resendAt} serverNow={Date.now()} />
       <aside className="auth-verification-help">
         <h2>Didn&apos;t receive the code?</h2>
-        <p>Check your spam or junk folder. Your verification code may have been delivered there.</p>
+        <p>Check your spam or junk folder.</p>
       </aside>
       <div className="auth-links">
-        <Link href="/signup">Use a different email</Link>
-        <Link href="/login">Back to sign in</Link>
+        <Link href={pending.employer ? "/employer-registration" : "/signup"}>Use a different email</Link>
+        <Link href={pending.employer ? "/employer-registration?mode=sign-in" : "/login"}>Back to sign in</Link>
       </div>
     </AuthPanel>
   );

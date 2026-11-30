@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { once } from "node:events";
 import { createAuthMock, emailFor, password } from "./mock-supabase.mjs";
+import { runEmployerScenarios } from "../employer/browser.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(require.resolve("playwright-core", {
@@ -27,6 +28,8 @@ const dev = spawn(process.execPath, [require.resolve("next/dist/bin/next"), "dev
     NEXT_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${apiPort}`,
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_mock",
     SUPABASE_RESUME_STORAGE_KEY: "sb_secret_mock",
+    SUPABASE_COMPANY_LOGO_STORAGE_KEY: "sb_secret_mock",
+    SUPABASE_COMPANY_VERIFICATION_STORAGE_KEY: "sb_secret_mock",
     APP_ORIGIN: base,
     AUTH_RECOVERY_SECRET: "mock-only-recovery-secret-32-characters",
     NEXT_TELEMETRY_DISABLED: "1",
@@ -373,6 +376,7 @@ try {
   await at("/login");
   await text("This account is suspended.");
   console.log("PASS: mocked browser Auth, Applicant profile edits and completion, and private resume upload, replacement, download and removal");
+  await runEmployerScenarios({ page, base, mock, open, at, text, button, logIn, logOut });
 } catch (error) {
   console.error(logs.slice(-4500));
   throw error;
