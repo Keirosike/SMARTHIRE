@@ -4,11 +4,13 @@
 
 The linked Supabase project is `joqxexbiftykjngtemyr`. Its dashboard labels the target production. A read-only inventory found four Auth users, one Admin profile, one Applicant profile, one company, and two private files. Aggregate counts cannot establish that the records and files are fictional. Obtain the project owner's confirmation before using this project for the smoke test. Keep real credentials and personal data out of test fixtures.
 
-Remote migration history matches the local files through `20261203000100_employer_self_onboarding.sql`. A dry run on 3 December 2026 lists one pending file, `20261203000200_profile_resume_applications.sql`, and the CLI labels this target production. Do not apply that file, and do not deploy this application revision, until the project owner approves that exact filename. The app calls `apply_with_profile_resume` and reads `share_profile_resume`, so the database change has to land before the revision serves traffic. Earlier applications stay private because the new flag defaults to false. Repeat the dry run before any authorized apply and confirm the filename is still the only pending migration. If a release needs reversal, preserve existing recruitment records for a separately reviewed database change.
+Local and remote migration history match through `20261203000100_employer_self_onboarding.sql`. The only pending migration is `20261203000200_profile_resume_applications.sql`. Repeat the dry run and obtain approval for that exact migration. Coordinate the migration and app release in the same window. The migration replaces the application submission RPC, so the currently deployed app may temporarily be unable to accept applications until the matching code is deployed. If a release needs reversal, review the database and application rollback together to preserve existing recruitment records.
 
 ## 2. Prepare GitHub and Vercel
 
-GitHub repository is `Keirosike/SMARTHIRE`. The remote HEAD branch is `main`, currently at `8534f94`. An older `master` branch still points at the initial commit and is not the release branch. Publish the reviewed commit on an approved release branch and verify the actual GitHub Actions run. Use a Preview deployment for smoke testing. Set Vercel's Production Branch to `main` only when ready to promote the reviewed MVP. Use these Vercel settings:
+The GitHub repository is `Keirosike/SMARTHIRE`. Its default branch is `main`, and `master` is preserved. Check Vercel's Production Branch before any push, since a push there can deploy automatically. After approval, publish the reviewed commit on a Preview branch and verify its GitHub Actions run. Coordinate the approved migration before smoke-testing application submission, then promote the reviewed release after the Preview passes.
+
+Use the following Vercel settings.
 
 | Setting | Value |
 | --- | --- |
@@ -32,7 +34,7 @@ GitHub Actions runs install, lint, TypeScript, database regressions, and the bui
 | `SUPABASE_COMPANY_LOGO_STORAGE_KEY` | Server-only Supabase secret credential for the same project |
 | `SUPABASE_COMPANY_VERIFICATION_STORAGE_KEY` | Server-only Supabase secret credential for historical company document download fallback |
 | `GEMINI_API_KEY` | Server-only Google API key for the separate fictional-document smoke test |
-| `GEMINI_MODEL` | A Gemini model ID enabled for that key with PDF input support |
+| `GEMINI_MODEL` | `gemini-3.1-flash-lite`, the model used in the live fictional PDF test and the app default |
 
 Enter secrets directly in the hosting dashboards. Do not commit `.env.local` or copy secrets into logs or chat. Keep Gemini variables unset until the separate provider test is authorized.
 

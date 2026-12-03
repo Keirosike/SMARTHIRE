@@ -276,8 +276,9 @@ try {
     if (name === "applicant-resume") {
       assert.equal(applicantRecord.entries.skills.some(({ name }) => name === "Communication"), false);
       const extracted = page.getByRole("group", { name: "Review extracted skills" });
-      await extracted.getByRole("checkbox", { name: "Communication" }).check();
-      await extracted.getByRole("button", { name: "Add selected skills" }).click();
+      await extracted.getByText("Communication", { exact: true }).click();
+      assert.equal(await extracted.getByRole("checkbox", { name: "Communication" }).isChecked(), true);
+      await page.locator("#resume").getByRole("button", { name: "Add selected skills" }).click();
       await extracted.waitFor({ state: "detached" });
       assert.equal(applicantRecord.entries.skills.some(({ name }) => name === "Communication"), true);
     }
