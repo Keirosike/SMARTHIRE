@@ -58,7 +58,7 @@ export default async function Page() {
       content: <EntrySection kind="skills" entries={skills.data ?? []} /> },
     { id: "resume", title: "Resume", complete: hasResume,
     content: <ResumeSection hasResume={hasResume} storageAvailable={!storage.error} uploadMaxBytes={resumeUploadMaxBytes}
-      analysisAvailable={Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_MODEL)} /> },
+      analysisAvailable={Boolean(process.env.GEMINI_API_KEY?.trim())} savedSkills={skills.data?.map(({ name }) => name) ?? []} /> },
   ];
   const completion = profileCompletion(sections.map(({ complete }) => complete));
 

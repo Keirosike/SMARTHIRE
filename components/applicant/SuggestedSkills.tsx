@@ -1,13 +1,13 @@
 "use client";
 
 import { startTransition, useActionState, type FormEvent } from "react";
-import { saveSuggestedSkills } from "@/app/applicant/actions";
+import { saveResumeSkills, saveSuggestedSkills } from "@/app/applicant/actions";
 import { suggestedSkills } from "@/lib/applicant/suggested-skills";
 
-export function SuggestedSkills({ savedNames }: { savedNames: string[] }) {
-  const [state, dispatch, pending] = useActionState(saveSuggestedSkills, {});
+export function SuggestedSkills({ savedNames, extracted }: { savedNames: string[]; extracted?: string[] }) {
+  const [state, dispatch, pending] = useActionState(extracted ? saveResumeSkills : saveSuggestedSkills, {});
   const saved = new Set(savedNames.map((name) => name.toLowerCase()));
-  const available = suggestedSkills.filter((name) => !saved.has(name.toLowerCase()));
+  const available = [...new Set(extracted ?? suggestedSkills)].filter((name) => !saved.has(name.toLowerCase()));
   if (available.length === 0) return null;
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -19,8 +19,9 @@ export function SuggestedSkills({ savedNames }: { savedNames: string[] }) {
   return (
     <form method="post" onSubmit={submit} className="space-y-3 rounded-lg border border-blue-200 bg-blue-50/40 p-4" aria-busy={pending}>
       <fieldset disabled={pending} className="space-y-2">
-        <legend className="text-sm font-bold">Common skills</legend>
-        <p className="text-sm">Select the skills that apply to you, then add them together.</p>
+        <legend className="text-sm font-bold">{extracted ? "Review extracted skills" : "Common skills"}</legend>
+        <p className="text-sm">{extracted ? "Select the skills you can confirm. Saved profile skills count in future applications." :
+          "Select the skills that apply to you, then add them together."}</p>
         <div className="flex flex-wrap gap-2">
           {available.map((name) => (
             <label key={name} className="cursor-pointer">

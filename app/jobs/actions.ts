@@ -43,13 +43,15 @@ export async function publishDraft(id: string): Promise<ProfileFormState> {
   return { saved: true };
 }
 
-export async function applyForJob(id: string, _: ProfileFormState, data: FormData): Promise<ProfileFormState> {
+export async function applyForJob(id: string, employer: string, _: ProfileFormState, data: FormData): Promise<ProfileFormState> {
   await requireRole("applicant");
-  if (!z.uuid().safeParse(id).success || data.get("consent") !== "on") return { error: "Confirm what you want to share before applying." };
+  if (!z.uuid().safeParse(id).success || !z.uuid().safeParse(employer).success || data.get("consent") !== "on") {
+    return { error: "Confirm what you want to share before applying." };
+  }
   const client = await createClient();
-  const { error } = await client.rpc("apply_for_job", { target: id, share_contact: true });
+  const { error } = await client.rpc("apply_with_profile_resume", { target: id, employer, share_resume: true });
   if (error?.code === "23505") return { error: "You already applied for this job." };
-  if (error) return { error: "Application could not be submitted. Check that the job is open and your profile has a display name." };
+  if (error) return { error: "Application could not be submitted. Check that the job is open and your profile has a display name and resume." };
   revalidatePath("/jobs/" + id);
   revalidatePath("/applicant/applications");
   return { saved: true };

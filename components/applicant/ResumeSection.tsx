@@ -5,11 +5,12 @@ import { useState, type FormEvent } from "react";
 import { UploadField } from "@/components/shared/UploadField";
 import { ResumeAnalysis } from "./ResumeAnalysis";
 
-export function ResumeSection({ hasResume, storageAvailable, uploadMaxBytes, analysisAvailable = false }: {
+export function ResumeSection({ hasResume, storageAvailable, uploadMaxBytes, analysisAvailable = false, savedSkills = [] }: {
   hasResume: boolean;
   storageAvailable: boolean;
   uploadMaxBytes: number;
   analysisAvailable?: boolean;
+  savedSkills?: string[];
 }) {
   const router = useRouter();
   const [pending, setPending] = useState<"upload" | "remove">();
@@ -79,7 +80,7 @@ export function ResumeSection({ hasResume, storageAvailable, uploadMaxBytes, ana
               {pending === "upload" ? "Uploading…" : hasResume ? "Replace resume" : "Upload resume"}
             </button>
           </form>
-          {hasResume && analysisAvailable && <ResumeAnalysis />}
+          {hasResume && analysisAvailable && <ResumeAnalysis savedSkills={savedSkills} />}
         </>
       )}
       {error && <div className="auth-error text-sm" role="alert">{error}</div>}

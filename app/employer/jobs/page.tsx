@@ -17,6 +17,7 @@ type Application = {
   applicant_id: string;
   applicant_name: string;
   contact_email: string;
+  share_profile_resume: boolean;
   matched_skills: string[];
   required_skill_count: number;
   status: string;
@@ -32,7 +33,7 @@ export default async function Page() {
   const readiness = owner ? await client.rpc("company_can_publish", { target: company.id }) : null;
   const canPublish = readiness?.data === true;
   const jobs = owner ? await client.from("jobs")
-    .select("id, title, location, description, required_skills, published_at, closed_at, job_applications(applicant_id, applicant_name, contact_email, matched_skills, required_skill_count, status, submitted_at)")
+    .select("id, title, location, description, required_skills, published_at, closed_at, job_applications(applicant_id, applicant_name, contact_email, share_profile_resume, matched_skills, required_skill_count, status, submitted_at)")
     .eq("company_id", company.id).order("published_at", { ascending: false }).returns<Listing[]>() : null;
   return (
     <main className="wrap space-y-5 py-8">
@@ -65,7 +66,7 @@ export default async function Page() {
               {job.published_at && canPublish && <>
               <div>
                 <h4 className="font-bold">Applications</h4>
-                <p className="text-sm">Sorted by the number of required skills applicants listed on their profile.</p>
+                <p className="text-sm">Ranked by required skills matched at application time, including common equivalents such as Excel and Microsoft Excel. Earlier applications appear first when scores tie.</p>
               </div>
               {!job.job_applications.length && <p>No applications yet.</p>}
               <ul className="divide-y divide-slate-200">
@@ -75,8 +76,13 @@ export default async function Page() {
                     <div className="min-w-0 [overflow-wrap:anywhere]">
                       <h5 className="font-semibold">{candidate.applicant_name}</h5>
                       <a className="underline" href={"mailto:" + candidate.contact_email}>{candidate.contact_email}</a>
+                      {candidate.share_profile_resume && <a className="flex min-h-11 items-center underline"
+                        href={`/employer/jobs/${job.id}/resumes/${candidate.applicant_id}`}
+                        target="_blank" rel="noopener noreferrer">View shared profile resume</a>}
                       <p>Skill match: {candidate.matched_skills.length} of {candidate.required_skill_count}</p>
-                      {candidate.matched_skills.length > 0 && <p>{candidate.matched_skills.join(", ")}</p>}
+                      {candidate.matched_skills.length > 0 && <p>Matched: {candidate.matched_skills.join(", ")}</p>}
+                      {job.required_skills.some((skill) => !candidate.matched_skills.includes(skill)) &&
+                        <p>Not matched: {job.required_skills.filter((skill) => !candidate.matched_skills.includes(skill)).join(", ")}</p>}
                     </div>
                     <JobAction key={candidate.status}
                       action={reviewApplication.bind(null, job.id, candidate.applicant_id)} label="Save status" success="Status saved.">

@@ -121,7 +121,9 @@ try {
   applicantRecord.entries.skills = [{ id: randomUUID(), name: "Technical Writing" }];
   const applicant = await newPage(applicantRecord);
   const pdf = await PDFDocument.create();
-  pdf.addPage();
+  const fictionalPage = pdf.addPage();
+  fictionalPage.drawText("Fictional Resume - Workshop Demo", { x: 40, y: 750 });
+  fictionalPage.drawText("Communication: explained order changes to a fictional workshop team.", { x: 40, y: 710 });
   mock.resumes.set(applicantRecord.user.id + "/resume.pdf", Buffer.from(await pdf.save()));
   if (process.env.VERCEL === "1") {
     const oversized = await applicant.request.post(base + "/applicant/resume", {
@@ -186,6 +188,7 @@ try {
     [guest, "/", "Find your next opportunity.", "landing", [375, 1440]],
     [guest, "/jobs", "Jobs", "jobs", [390]],
     [guest, "/jobs/" + sampleJob.id, sampleJob.title, "job-detail", [320]],
+    [applicant, "/jobs/" + sampleJob.id, sampleJob.title, "job-application", [320]],
     [guest, "/login", "Sign in", "login", [390]],
     [guest, "/signup", "Create an applicant account", "signup", []],
     [guest, "/employer-registration", "Employer registration", "employer-registration", []],
@@ -220,7 +223,7 @@ try {
     if (name === "applicant-experience") await page.locator("#experience summary").filter({ hasText: "Add experience" }).click();
     if (name === "applicant-resume") {
       await page.getByText("Get AI resume feedback", { exact: true }).click();
-      await page.getByRole("checkbox", { name: /send my resume PDF/ }).check();
+      await page.getByRole("checkbox", { name: /send it to Google Gemini/ }).check();
       await page.getByRole("button", { name: "Analyze resume" }).click();
       await page.getByText(/Describe your workshop responsibilities/).waitFor();
     }
@@ -270,8 +273,22 @@ try {
       await page.getByRole("button", { name: button, exact: true }).click({ trial: true });
       await checkLayout(page, `${name} in shortened viewport`);
     }
+    if (name === "applicant-resume") {
+      assert.equal(applicantRecord.entries.skills.some(({ name }) => name === "Communication"), false);
+      const extracted = page.getByRole("group", { name: "Review extracted skills" });
+      await extracted.getByRole("checkbox", { name: "Communication" }).check();
+      await extracted.getByRole("button", { name: "Add selected skills" }).click();
+      await extracted.waitFor({ state: "detached" });
+      assert.equal(applicantRecord.entries.skills.some(({ name }) => name === "Communication"), true);
+    }
     console.log(`PASS: ${name} at all ${widths.length} widths`);
   }
+  await open(applicant, "/jobs/" + sampleJob.id, sampleJob.title);
+  await applicant.getByRole("checkbox", { name: /Share my current profile resume/ }).check();
+  await applicant.getByRole("button", { name: "Apply now" }).click();
+  await applicant.getByRole("link", { name: "View application status" }).waitFor();
+  assert.deepEqual(mock.applications.find(({ applicant_id }) => applicant_id === applicantRecord.user.id)?.matched_skills, ["communication"]);
+  console.log("PASS: Applicant-confirmed resume skills contribute to recruitment matching");
   console.log(`PASS: ${checks} viewport checks. Screenshots: ${screenshots}`);
 } catch (error) {
   console.error(logs.slice(-3500));

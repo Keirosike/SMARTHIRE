@@ -10,5 +10,7 @@ globalThis.fetch = async (input, init) => {
   const pdf = body.contents[0].parts[1].inlineData;
   assert.equal(pdf.mimeType, "application/pdf");
   assert.equal(Buffer.from(pdf.data, "base64").subarray(0, 5).toString(), "%PDF-");
-  return Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: "Describe your workshop responsibilities with a concrete example." }] } }] });
+  assert.equal(body.generationConfig.responseMimeType, "application/json");
+  const text = JSON.stringify({ skills: ["Communication"], feedback: ["Describe your workshop responsibilities with a concrete example."] });
+  return Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text }] } }] });
 };

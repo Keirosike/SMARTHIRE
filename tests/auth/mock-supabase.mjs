@@ -146,12 +146,14 @@ export function createAuthMock() {
         closed_at: null });
       return respond(id);
     }
-    if (url.pathname === "/rest/v1/rpc/apply_for_job") {
+    if (url.pathname === "/rest/v1/rpc/apply_with_profile_resume") {
       const job = jobs.find(({ id, closed_at }) => id === body.target && !closed_at);
-      if (!isApplicant || !body.share_contact || !job || !job.published_at || !recruiting(companyOwner(job.company_id))) return fail("42501", 403);
+      if (!isApplicant || !body.share_resume || !resumes.has(current.user.id + "/resume.pdf") || !job || body.employer !== job.company_id || !job.published_at || !recruiting(companyOwner(job.company_id))) return fail("42501", 403);
       if (applications.some((row) => row.job_id === job.id && row.applicant_id === current.user.id)) return fail("23505", 409);
       applications.push({ job_id: job.id, applicant_id: current.user.id, applicant_name: current.profile.display_name,
-        contact_email: current.user.email, job_title: job.title, company_name: job.company_name, matched_skills: [],
+        contact_email: current.user.email, job_title: job.title, company_name: job.company_name, share_profile_resume: true,
+        matched_skills: job.required_skills.filter((skill) => current.entries.skills.some(({ name }) =>
+          name.toLowerCase().replace(/^microsoft /, "") === skill.toLowerCase().replace(/^microsoft /, ""))),
         required_skill_count: job.required_skills.length, status: "submitted", submitted_at: new Date().toISOString() });
       return respond(null);
     }
@@ -173,6 +175,7 @@ export function createAuthMock() {
     if (url.pathname === "/rest/v1/job_applications") {
       const visible = applications.filter((row) => ((req.method === "GET" && isApplicant && row.applicant_id === current.user.id) ||
         (recruiting(current) && jobs.some(({ id, company_id }) => id === row.job_id && company_id === current.company?.id)))
+        && (!url.searchParams.has("share_profile_resume") || row.share_profile_resume)
         && ["job_id", "applicant_id"].every((key) => !url.searchParams.has(key) || url.searchParams.get(key) === `eq.${row[key]}`));
       if (req.method === "PATCH") visible.forEach((row) => { row.status = body.status; });
       return respond(single ? visible[0] : visible);
@@ -313,7 +316,8 @@ export function createAuthMock() {
         resumes.set(key, raw);
         return respond({ Id: randomUUID(), Key: `applicant-resumes/${key}` });
       }
-      if (req.method === "GET" && isApplicant && key === `${current.user.id}/resume.pdf` && resumes.has(key)) {
+      if (req.method === "GET" && resumes.has(key) &&
+        (req.headers.apikey === "sb_secret_mock" || (isApplicant && key === `${current.user.id}/resume.pdf`))) {
         res.writeHead(200, { "Content-Type": "application/pdf" }).end(resumes.get(key));
         return;
       }

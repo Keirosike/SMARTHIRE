@@ -18,7 +18,7 @@ async function applicantSession() {
   return { client, userId: account.user.id };
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const session = await applicantSession();
   if (session.error) return session.error;
   const { data, error } = await session.client.storage.from(resumeBucket).download(resumePath(session.userId));
@@ -26,7 +26,9 @@ export async function GET() {
   return new Response(data.stream(), { headers: {
     ...headers,
     "Content-Type": resumeMimeType,
-    "Content-Disposition": 'attachment; filename="SmartHire-resume.pdf"',
+    "Content-Disposition": (new URL(request.url).searchParams.get("view") === "1" ? "inline" : "attachment") +
+      '; filename="SmartHire-resume.pdf"',
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
   } });
 }
 

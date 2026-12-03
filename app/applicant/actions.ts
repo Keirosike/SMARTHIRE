@@ -72,8 +72,19 @@ export async function saveSuggestedSkills(_: ProfileFormState, form: FormData): 
   await requireRole("applicant");
   const selected = z.array(z.enum(suggestedSkills)).min(1).max(suggestedSkills.length).safeParse(form.getAll("skills"));
   if (!selected.success) return { error: "Choose at least one skill from the list." };
+  return addSelectedSkills(selected.data);
+}
+
+export async function saveResumeSkills(_: ProfileFormState, form: FormData): Promise<ProfileFormState> {
+  await requireRole("applicant");
+  const selected = z.array(z.string().trim().min(1).max(80)).min(1).max(12).safeParse(form.getAll("skills"));
+  if (!selected.success) return { error: "Choose at least one extracted skill to save." };
+  return addSelectedSkills(selected.data);
+}
+
+async function addSelectedSkills(names: string[]): Promise<ProfileFormState> {
   const client = await createClient();
-  const { error } = await client.rpc("add_applicant_skills", { skill_names: [...new Set(selected.data)] });
+  const { error } = await client.rpc("add_applicant_skills", { skill_names: [...new Set(names)] });
   if (error) return { error: "Your skills could not be saved. Try again." };
   revalidatePath("/applicant");
   return { saved: true };

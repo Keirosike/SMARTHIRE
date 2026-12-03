@@ -8,7 +8,9 @@ const require = createRequire(import.meta.url);
 const sharp = require("sharp");
 
 export async function runEmployerScenarios({ page, base, mock, open, at, text, button, logIn, logOut }) {
-  mock.account("candidate-for-job").profile.display_name = "Fictional Applicant";
+  const applicant = mock.account("candidate-for-job");
+  applicant.profile.display_name = "Fictional Applicant";
+  applicant.entries.skills.push({ id: randomUUID(), name: "Microsoft Excel" });
   await page.context().clearCookies();
   await open("/employer-registration");
   await page.locator("#displayName").fill("Employer Test");
@@ -147,9 +149,14 @@ export async function runEmployerScenarios({ page, base, mock, open, at, text, b
   await logIn("candidate-for-job");
   await at("/applicant");
   await open("/jobs");
-  await page.getByRole("link", { name: "View job" }).click();
-  await page.getByRole("checkbox", { name: /Share my display name/ }).check();
-  await button("Submit application");
+  const jobPath = await page.getByRole("link", { name: "View job" }).getAttribute("href");
+  await open(jobPath);
+  await page.getByRole("link", { name: "Add a profile resume to apply" }).waitFor();
+  mock.resumes.set(applicant.user.id + "/resume.pdf", bytes);
+  await page.reload();
+  await page.getByRole("link", { name: "Preview profile resume" }).waitFor();
+  await page.getByRole("checkbox", { name: /Share my current profile resume/ }).check();
+  await button("Apply now");
   await page.getByRole("link", { name: "View application status" }).click();
   await text("Status: submitted");
   await logOut();
@@ -157,6 +164,13 @@ export async function runEmployerScenarios({ page, base, mock, open, at, text, b
   await at("/employer");
   await open("/employer/jobs");
   await text("Fictional Applicant");
+  await text("Skill match: 1 of 2");
+  await text("Matched: excel");
+  await text("Not matched: communication");
+  const resumeLink = await page.getByRole("link", { name: "View shared profile resume" }).getAttribute("href");
+  const shared = await page.request.get(base + resumeLink);
+  assert.equal(shared.status(), 200);
+  assert.deepEqual(await shared.body(), bytes);
   await page.getByLabel("Application status").selectOption("shortlisted");
   await button("Save status");
   await page.waitForFunction(() => document.querySelector('select[name="status"]')?.defaultValue === "shortlisted" ||
@@ -169,6 +183,7 @@ export async function runEmployerScenarios({ page, base, mock, open, at, text, b
   await page.getByRole("textbox", { name: "Authenticator code" }).fill("123456");
   await button("Verify code");
   await text("Recent jobs");
+  assert.equal((await page.request.get(base + resumeLink)).status(), 404);
   assert.equal((await page.request.get(firstEvidence)).status(), 200);
   const employerAccount = page.getByRole("listitem").filter({ hasText: employerRecord.user.id });
   await employerAccount.getByRole("checkbox").check();

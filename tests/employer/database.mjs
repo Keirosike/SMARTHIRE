@@ -272,6 +272,31 @@ try {
   assert.deepEqual(await rows(`select status from job_applications where job_id='${draft}'`), [{ status: "shortlisted" }]);
   await run("select enroll_employer(); select enroll_employer()");
   assert.deepEqual(await rows("select role from profiles"), [{ role: "employer" }]);
+  await run("reset role");
+  await run(readFileSync("supabase/migrations/20261203000200_profile_resume_applications.sql", "utf8"));
+  await run(`insert into auth.users(id,email,email_confirmed_at) values ('${id(8)}','resume-applicant@example.test',now())`);
+  await as(1, "aal2");
+  await run(`select admin_set_account_status('${id(2)}','active')`);
+  await as(8);
+  await run("select save_applicant_details('Demo Applicant','Assistant','Manila',null,null)");
+  await run("select add_applicant_skills(array['Microsoft Excel'])");
+  const applyWithResume = `select apply_with_profile_resume('${draft}','${companyOne}',true)`;
+  await assert.rejects(run(applyWithResume), { code: "22023" });
+  await assert.rejects(run(`select apply_for_job('${draft}',true)`), { code: "42501" });
+  await run(`reset role; insert into storage.objects values ('applicant-resumes','${id(8)}/resume.pdf')`);
+  await as(8);
+  await assert.rejects(run(applyWithResume.replace("true", "false")), { code: "42501" });
+  await assert.rejects(run(applyWithResume.replace(companyOne, companyTwo)), { code: "22023" });
+  await run(applyWithResume);
+  await assert.rejects(run(applyWithResume), { code: "23505" });
+  await as(2);
+  assert.deepEqual(await rows(`select share_profile_resume, matched_skills from job_applications where applicant_id='${id(8)}'`),
+    [{ share_profile_resume: true, matched_skills: ["excel"] }]);
+  assert.deepEqual(await rows(`select share_profile_resume from job_applications where applicant_id='${id(7)}' and job_id='${draft}'`),
+    [{ share_profile_resume: false }]);
+  await as(3);
+  assert.deepEqual(await rows(`select applicant_id from job_applications where share_profile_resume`), []);
+  console.log("PASS: Profile-resume consent and scope, legacy application privacy, duplicate prevention and skill equivalents");
   console.log("PASS: Self-enrollment, preserved archives, approval-free jobs, MFA administration, and suspension isolation");
   console.log("PASS: Employer request isolation, Admin MFA, approved role changes, one-company ownership, company isolation, and private logo policies");
   console.log("PASS: Company onboarding, private evidence isolation, MFA decisions, rejection, resubmission, and publication gate");

@@ -4,11 +4,11 @@
 
 The linked Supabase project is `joqxexbiftykjngtemyr`. Its dashboard labels the target production. A read-only inventory found four Auth users, one Admin profile, one Applicant profile, one company, and two private files. Aggregate counts cannot establish that the records and files are fictional. Obtain the project owner's confirmation before using this project for the smoke test. Keep real credentials and personal data out of test fixtures.
 
-Remote migration history includes Job Management through `20261130000300`. The revised Employer workflow is in the pending `20261203000100_employer_self_onboarding.sql` migration. It preserves existing accounts, companies, listings, applications, and historical documents. Before any authorized apply, repeat the dry run and confirm the exact filename. If a release needs reversal, preserve existing recruitment records for a separately reviewed database change.
+Remote migration history matches the local files through `20261203000100_employer_self_onboarding.sql`. A dry run on 3 December 2026 lists one pending file, `20261203000200_profile_resume_applications.sql`, and the CLI labels this target production. Do not apply that file, and do not deploy this application revision, until the project owner approves that exact filename. The app calls `apply_with_profile_resume` and reads `share_profile_resume`, so the database change has to land before the revision serves traffic. Earlier applications stay private because the new flag defaults to false. Repeat the dry run before any authorized apply and confirm the filename is still the only pending migration. If a release needs reversal, preserve existing recruitment records for a separately reviewed database change.
 
 ## 2. Prepare GitHub and Vercel
 
-GitHub repository is `Keirosike/SMARTHIRE`. GitHub's default branch is currently `master`, while the MVP work is on local `main`. Publish the reviewed commit on an approved release branch and verify the actual GitHub Actions run. Use a Preview deployment for smoke testing. Set Vercel's Production Branch to `main` only when ready to promote the reviewed MVP. Use these Vercel settings:
+GitHub repository is `Keirosike/SMARTHIRE`. The remote HEAD branch is `main`, currently at `8534f94`. An older `master` branch still points at the initial commit and is not the release branch. Publish the reviewed commit on an approved release branch and verify the actual GitHub Actions run. Use a Preview deployment for smoke testing. Set Vercel's Production Branch to `main` only when ready to promote the reviewed MVP. Use these Vercel settings:
 
 | Setting | Value |
 | --- | --- |
@@ -48,6 +48,14 @@ For a dedicated test Supabase project, set Auth → URL Configuration → Site U
 4. Publish a fictional listing, apply as the test Applicant, and confirm another Employer cannot see the application. Shortlist as the owner, confirm the Applicant sees their status, and close the listing.
 5. Verify Gemini separately with a fictional resume only. Set the two Gemini variables on the test Preview, redeploy, opt in as the Applicant, and confirm the feedback arrives. Confirm the Employer cannot read that feedback and the candidate order still uses explicitly listed skills.
 
-Hosted uploads are capped at 4 MiB for a resume . Both private PDF download routes stream existing documents. The original 5 MiB local resume limit and Storage policies remain in place. Hosted streaming still needs the Preview smoke test.
+Hosted resume uploads are capped at 4 MiB. Private PDF download routes stream existing documents. The original 5 MiB local resume limit and Storage policies remain in place. Hosted streaming still needs the Preview smoke test.
 
-For the revised Employer workflow, also review and apply `20261203000100_employer_self_onboarding.sql` in the approved environment before deployment. Company profile completion replaces company approval for recruitment access.
+The linked project already has `20261203000100_employer_self_onboarding.sql`, which makes company profile completion the prerequisite for recruitment access.
+
+## Frozen MVP smoke test
+
+The application reuses the Applicant's current private profile PDF. The Applicant previews it and explicitly consents to the company named on the job. Earlier applications do not grant resume access. A later profile resume replacement or removal changes what a consented Employer can see. No application uploads, cover letters, or resume versions are stored.
+
+Review `20261203000200_profile_resume_applications.sql` and obtain approval before applying it. It protects the consented profile resume path and matches common skill equivalents against Applicant profile skills. Scores show matched and unmatched requirements. An Employer makes every shortlist or decline decision.
+
+For live Gemini, set `GEMINI_API_KEY` and `GEMINI_MODEL` server-side in the approved test environment. Use a PDF containing only invented skills and experience. Verify that the consent prompt is shown, the model returns a skills list and actionable suggestions, and the Applicant can review the result before editing their profile. Keep the existing recruitment flow independent from Gemini availability. The browser fixture validates the provider response shape without calling Google.
