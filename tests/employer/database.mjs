@@ -318,6 +318,51 @@ try {
   assert.deepEqual(await rows(`select show_company_logo, employment_type, work_arrangement, salary_label from jobs where id = '${discovery}'`),
     [{ show_company_logo: true, employment_type: "Full-time", work_arrangement: "Hybrid", salary_label: "PHP 30,000 per month" }]);
   await assert.rejects(run(draftDetails(companyOne, null)), { code: "42501" });
+  await run("reset role");
+  await run(readFileSync("supabase/migrations/20261204000100_recruitment_workspaces.sql", "utf8"));
+  const manage = (section) => `select admin_workspace('${section}', '', '', 1) as result`;
+  const newDraft = (deadline) => `select save_recruitment_draft('${companyOne}',null,
+    '{"title":"Recruitment role","location":"Manila","description":"Test","responsibilities":"Process documents","application_deadline":"${deadline}"}',
+    array['Excel']) as id`;
+  await as(3);
+  await assert.rejects(run(newDraft("2099-01-01")), { code: "42501" });
+  await assert.rejects(run(manage("applications")), { code: "42501" });
+  await as(1);
+  await assert.rejects(run(manage("dashboard")), { code: "42501" });
+  await assert.rejects(run(`select admin_close_recruitment_job('${discovery}')`), { code: "42501" });
+  await as(2);
+  const [{ id: expired }] = await rows(newDraft("2000-01-01"));
+  await assert.rejects(run(`select publish_job_draft('${expired}')`), { code: "22023" });
+  const [{ id: recruitment }] = await rows(newDraft("2099-01-01"));
+  await run(`select publish_job_draft('${recruitment}')`);
+  assert.deepEqual(await rows(`select responsibilities from jobs where id='${recruitment}'`), [{ responsibilities: "Process documents" }]);
+  await as(8);
+  await assert.rejects(run(manage("users")), { code: "42501" });
+  await run(`select submit_recruitment_application('${recruitment}','${companyOne}',true,true)`);
+  await run(`select submit_recruitment_application('${discovery}','${companyOne}',true,false)`);
+  await run("select save_applicant_details('Demo Applicant','Edited later','Manila',null,null)");
+  await as(2);
+  assert.deepEqual(await rows(`select shared_qualifications->>'headline' as headline, matched_skill_count from job_applications where job_id='${recruitment}'`),
+    [{ headline: "Assistant", matched_skill_count: 1 }]);
+  assert.deepEqual(await rows(`select shared_qualifications from job_applications where job_id='${discovery}'`), [{ shared_qualifications: null }]);
+  await as(3);
+  assert.deepEqual(await rows(`select shared_qualifications from job_applications where job_id='${recruitment}'`), []);
+  await run(`reset role; update jobs set application_deadline = '2000-01-01' where id = '${discovery}'`);
+  await as(8);
+  assert.deepEqual(await rows(`select id from jobs where id = '${discovery}'`), []);
+  await assert.rejects(run(`select apply_with_profile_resume('${discovery}','${companyOne}',true)`), { code: "22023" });
+  await as(1, "aal2");
+  const [{ result: monitoring }] = await rows(manage("applications"));
+  assert.ok(monitoring.length >= 2);
+  assert.ok(monitoring.every((row) => !("contact_email" in row) && !("shared_qualifications" in row) && !("applicant_id" in row)));
+  for (const section of ["users", "applicants", "employers", "companies", "jobs"]) {
+    assert.ok(Array.isArray((await rows(manage(section)))[0].result));
+  }
+  assert.ok((await rows(manage("dashboard")))[0].result.applications >= 2);
+  await run(`select admin_close_recruitment_job('${recruitment}')`);
+  await run("reset role; set role anon");
+  assert.deepEqual(await rows(`select id from jobs where id='${recruitment}'`), []);
+  console.log("PASS: Recruitment fields, deadline, application-scoped qualifications, company isolation and MFA monitoring/moderation");
   console.log("PASS: Listing metadata constraints, legacy defaults, draft ownership and opted-in public logo flag");
   console.log("PASS: Profile-resume consent and scope, legacy application privacy, duplicate prevention and skill equivalents");
   console.log("PASS: Self-enrollment, preserved archives, approval-free jobs, MFA administration, and suspension isolation");

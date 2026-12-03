@@ -3,9 +3,9 @@
 import { useId, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 
-export function DashboardDisclosure({ label, children }: { label: string; children: ReactNode }) {
+export function DashboardDisclosure({ label, children, defaultOpen = true }: { label: string; children: ReactNode; defaultOpen?: boolean }) {
   const id = useId();
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(defaultOpen);
   const toggle = useRef<HTMLButtonElement>(null);
 
   return (

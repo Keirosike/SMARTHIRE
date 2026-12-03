@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth/session";
 import { getEmployerCompany } from "@/lib/employer/server";
@@ -10,6 +11,12 @@ import type { ProfileFormState } from "@/lib/applicant/profile";
 import { employmentTypes, workArrangements } from "@/lib/jobs/metadata";
 
 const listing = z.object({
+  responsibilities: z.string().trim().max(4000).optional(),
+  required_qualifications: z.string().trim().max(4000).optional(),
+  preferred_qualifications: z.string().trim().max(4000).optional(),
+  education_requirements: z.string().trim().max(1000).optional(),
+  experience_requirements: z.string().trim().max(1000).optional(),
+  application_deadline: z.union([z.iso.date(), z.literal("")]).optional(),
   employment_type: z.union([z.enum(employmentTypes), z.literal("")]).optional(),
   work_arrangement: z.union([z.enum(workArrangements), z.literal("")]).optional(),
   salary_label: z.string().trim().max(120).optional(),
@@ -29,14 +36,11 @@ export async function saveJobDraft(draft: string | null, _: ProfileFormState, da
   const client = await createClient();
   const { company } = await getEmployerCompany(client, user.id);
   if (!company || company.owner_profile_id !== user.id) return { error: "Company ownership is required." };
-  const { title, location, description, skills } = input.data;
-  const { error } = await client.rpc("save_job_draft_details", {
-    target: company.id, draft, job_title: title, job_location: location, job_description: description, skills,
-    job_type: input.data.employment_type ?? "", arrangement: input.data.work_arrangement ?? "",
-    salary: input.data.salary_label ?? "", include_logo: input.data.show_company_logo === "Show on this listing",
-  });
-  if (error) return { error: error.code === "42501" ? "Complete your company profile before saving a draft." : "The draft could not be saved." };
-  revalidatePath("/employer/jobs");
+  const { skills, ...fields } = input.data;
+  const { data: saved, error } = await client.rpc("save_recruitment_draft", { target: company.id, draft, fields, skills });
+  if (error || typeof saved !== "string") return { error: error?.code === "42501" ? "Complete your company profile before saving a draft." : "The draft could not be saved." };
+  revalidatePath("/employer", "layout");
+  if (!draft) redirect("/employer/jobs/" + saved + "/preview");
   return { saved: true };
 }
 
@@ -45,10 +49,11 @@ export async function publishDraft(id: string): Promise<ProfileFormState> {
   if (!z.uuid().safeParse(id).success) return { error: "Choose a valid draft." };
   const client = await createClient();
   const { error } = await client.rpc("publish_job_draft", { target: id });
-  if (error) return { error: error.code === "42501" ? "Complete your company profile before publishing." : "The listing could not be published." };
+  if (error) return { error: error.code === "42501" ? "Complete your company profile before publishing." :
+    error.code === "22023" ? "Check that the draft is available and its application deadline has not passed." : "The listing could not be published." };
   revalidatePath("/jobs");
-  revalidatePath("/employer/jobs");
-  return { saved: true };
+  revalidatePath("/employer", "layout");
+  redirect("/employer/jobs");
 }
 
 export async function applyForJob(id: string, employer: string, _: ProfileFormState, data: FormData): Promise<ProfileFormState> {
@@ -57,7 +62,9 @@ export async function applyForJob(id: string, employer: string, _: ProfileFormSt
     return { error: "Confirm what you want to share before applying." };
   }
   const client = await createClient();
-  const { error } = await client.rpc("apply_with_profile_resume", { target: id, employer, share_resume: true });
+  const { error } = await client.rpc("submit_recruitment_application", {
+    target: id, employer, share_resume: true, share_qualifications: data.get("share_qualifications") === "on",
+  });
   if (error?.code === "23505") return { error: "You already applied for this job." };
   if (error) return { error: "Application could not be submitted. Check that the job is open and your profile has a display name and resume." };
   revalidatePath("/jobs/" + id);
@@ -73,7 +80,7 @@ export async function closeJob(id: string): Promise<ProfileFormState> {
   if (error) return { error: "The job could not be closed." };
   revalidatePath("/jobs");
   revalidatePath("/jobs/" + id);
-  revalidatePath("/employer/jobs");
+  revalidatePath("/employer", "layout");
   return { saved: true };
 }
 
@@ -85,6 +92,6 @@ export async function reviewApplication(job: string, applicant: string, _: Profi
   const { data: changed, error } = await client.from("job_applications").update({ status: status.data })
     .eq("job_id", job).eq("applicant_id", applicant).select("job_id").maybeSingle();
   if (error || !changed) return { error: "The status could not be saved." };
-  revalidatePath("/employer/jobs");
+  revalidatePath("/employer", "layout");
   return { saved: true };
 }

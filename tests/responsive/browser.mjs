@@ -155,7 +155,14 @@ try {
     required_skills: ["communication", "spreadsheet reporting"], published_at: new Date().toISOString(), closed_at: null,
     employment_type: "Full-time", work_arrangement: "Hybrid", salary_label: "PHP 30,000 per month", show_company_logo: false };
   mock.jobs.push(sampleJob);
-  mock.jobs.push({ ...sampleJob, id: randomUUID(), title: "Private workshop draft", published_at: null });
+  const sampleDraft = { ...sampleJob, id: randomUUID(), title: "Private workshop draft", published_at: null };
+  mock.jobs.push(sampleDraft);
+  mock.applications.push({ job_id: sampleJob.id, applicant_id: randomUUID(), applicant_name: "Fictional Demo Candidate",
+    job_title: sampleJob.title, company_name: sampleJob.company_name, contact_email: "candidate@example.test", share_profile_resume: false,
+    matched_skills: ["communication"], required_skill_count: 2, submitted_at: "2026-12-03T00:00:00Z", status: "shortlisted",
+    shared_qualifications: { headline: "Workshop trainee", skills: ["Communication"], education: [], experience: [] } });
+  mock.applications.push({ ...mock.applications.at(-1), applicant_id: randomUUID(), applicant_name: "Unmatched Fixture",
+    matched_skills: [], status: "submitted", shared_qualifications: null });
   const employerSetup = await newPage(mock.account("responsive-employer-setup", "employer"));
   mock.verifications.push({ id: randomUUID(), company_id: employerRecord.company.id, company_name: employerRecord.company.name,
     company_type: "Sole proprietorship", identity_version: 1, registration_type: "DTI",
@@ -216,8 +223,24 @@ try {
     [employer, "/employer/jobs", "Manage jobs", "employer-jobs", [320]],
     [employer, "/employer?step=contact", "Location and contact details", "company-contact", [390]],
     [employer, "/employer?step=representative", "Employer representative", "company-representative", [768]],
-    [employerSetup, "/employer", "Employer Dashboard", "company-onboarding", []],
-    [admin, "/admin", "Recent accounts", "admin", [360]],
+    [employerSetup, "/employer/company/edit", "Company setup", "company-onboarding", []],
+    [employer, "/employer", "Employer Dashboard", "employer-overview", [390, 1440]],
+    [employer, "/employer/company", "Company profile", "company-profile", []],
+    [employer, "/employer/jobs/new", "Post a job", "job-editor", [390]],
+    [employer, "/employer/jobs/" + sampleDraft.id + "/edit", "Edit job draft", "job-edit", []],
+    [employer, "/employer/jobs/" + sampleDraft.id + "/preview", "Draft preview", "job-preview", []],
+    [employer, "/employer/candidates", "Candidates", "candidates", []],
+    [employer, "/employer/jobs/" + sampleJob.id + "/candidates", "Candidates for " + sampleJob.title, "ranked-candidates", [390, 1440]],
+    [employer, "/employer/shortlisted", "Shortlisted candidates", "shortlist", []],
+    [employer, "/employer/settings", "Account settings", "employer-settings", []],
+    [admin, "/admin", "Admin Dashboard", "admin", [360]],
+    [admin, "/admin/users", "User Management", "admin-users", []],
+    [admin, "/admin/applicants", "Applicant Management", "admin-applicants", []],
+    [admin, "/admin/employers", "Employer Management", "admin-employers", []],
+    [admin, "/admin/companies", "Company Management", "admin-companies", []],
+    [admin, "/admin/jobs", "Job Management", "admin-jobs", []],
+    [admin, "/admin/applications", "Application Monitoring", "admin-applications", []],
+    [admin, "/admin/settings", "Account settings", "admin-settings", []],
     [adminMfa, "/admin", "Verify your authenticator", "mfa", [320]],
     [adminSetup, "/admin", "Verify your authenticator", "mfa-setup", [360]],
   ];
@@ -228,6 +251,10 @@ try {
     if (name === "applicant-personal") await page.getByText("Edit personal information", { exact: true }).click();
     if (name === "applicant-education") await page.locator("#education summary").filter({ hasText: "Add education" }).click();
     if (name === "applicant-skills") await page.locator("#skills summary").filter({ hasText: "Add skill" }).click();
+    if (name === "ranked-candidates") {
+      assert.equal(await page.locator("main li h2").first().textContent(), "Fictional Demo Candidate");
+      await page.getByText("Candidate details", { exact: true }).first().click();
+    }
     if (name === "applicant-experience") await page.locator("#experience summary").filter({ hasText: "Add experience" }).click();
     if (name === "applicant-resume") {
       await page.getByText("Get AI resume feedback", { exact: true }).click();
@@ -240,6 +267,14 @@ try {
     for (const width of widths) {
       await page.setViewportSize({ width, height: 850 });
       await checkLayout(page, `${name} at ${width}px`);
+      if (width < 1024 && ["employer-overview", "admin"].includes(name)) {
+        const workspace = name === "admin" ? "Admin workspace" : "Employer workspace";
+        const menu = page.getByRole("button", { name: workspace + " menu", expanded: false });
+        await menu.press("Enter");
+        await page.getByRole("navigation", { name: workspace, exact: true }).waitFor();
+        await page.keyboard.press("Escape");
+        assert.equal(await menu.evaluate((element) => element === document.activeElement), true);
+      }
       if (name === "landing" && width <= 1050) {
         const menu = page.getByRole("button", { name: "Open menu" });
         await menu.press("Enter");
@@ -280,6 +315,7 @@ try {
     }
     const shortControls = { signup: ["#confirmPassword", "Create applicant account"],
       jobs: ['[name="location"]', "Find jobs"], "applicant-personal": ['[name="headline"]', "Save personal information"],
+      "job-editor": ['[name="experience_requirements"]', "Save new draft"],
       otp: ["#signup-code", "Verify email"], "reset-password": ["#confirmPassword", "Update password"],
       mfa: ['[name="code"]', "Verify code"] };
     if (shortControls[name]) {
@@ -289,7 +325,8 @@ try {
       await page.getByRole("button", { name: button, exact: true }).click({ trial: true });
       await checkLayout(page, `${name} in shortened viewport`);
     }
-    if (axe && ["landing", "jobs", "login", "otp", "applicant-home", "applicant-personal", "applicant-resume", "applications", "mfa"].includes(name)) {
+    if (axe && ["landing", "jobs", "login", "otp", "applicant-home", "applicant-personal", "applicant-resume", "applications", "mfa",
+      "employer-overview", "job-editor", "ranked-candidates", "admin", "admin-users"].includes(name)) {
       await page.setViewportSize({ width: 390, height: 850 });
       await page.addScriptTag({ content: axe.source });
       const violations = await page.evaluate(async () => (await window.axe.run({
@@ -343,6 +380,24 @@ try {
   await titles.filter({ hasText: /^Fictional archive role 13$/ }).waitFor();
   assert.equal(await titles.count(), 1);
   assert.equal(await titles.first().textContent(), "Fictional archive role 13");
+  for (const path of ["/employer/jobs/new", "/admin/users"]) {
+    await applicant.goto(base + path);
+    assert.equal(new URL(applicant.url()).pathname, "/applicant");
+  }
+  await adminMfa.goto(base + "/admin/applications");
+  await adminMfa.getByRole("heading", { name: "Verify your authenticator" }).waitFor();
+  assert.equal(await adminMfa.getByRole("heading", { name: "Application Monitoring" }).count(), 0);
+  const moderated = { ...sampleJob, id: randomUUID(), title: "Moderation fixture" };
+  mock.jobs.push(moderated);
+  await admin.goto(base + "/admin/jobs?q=Moderation+fixture");
+  await admin.getByRole("button", { name: "Close job" }).click();
+  const moderation = admin.getByRole("dialog", { name: "Close job?" });
+  await moderation.getByRole("button", { name: "Close job" }).click();
+  await admin.getByText(/^closed · Posted/i).waitFor();
+  assert.ok(moderated.closed_at);
+  await guest.goto(base + "/jobs/" + moderated.id);
+  await guest.getByText("This page could not be found.", { exact: true }).waitFor();
+  console.log("PASS: Nested route guards, Admin MFA, ranked candidates and confirmed moderation");
   console.log("PASS: Job filters, application filters, and keyboard resume dialog");
   console.log("PASS: Applicant-confirmed resume skills contribute to recruitment matching");
   console.log(`PASS: ${checks} viewport checks. Screenshots: ${screenshots}`);
@@ -351,10 +406,15 @@ try {
   throw error;
 } finally {
   await browser?.close();
-  if (worker.exitCode === null) {
+  if (worker.exitCode === null && worker.signalCode === null) {
     const exited = once(worker, "exit");
-    if (process.platform === "win32") execFileSync("taskkill.exe", ["/pid", String(worker.pid), "/t", "/f"], { stdio: "ignore" });
-    else worker.kill();
+    if (process.platform === "win32") {
+      try {
+        execFileSync("taskkill.exe", ["/pid", String(worker.pid), "/t", "/f"], { stdio: "ignore" });
+      } catch {
+        worker.kill();
+      }
+    } else worker.kill();
     await exited;
   }
   mock.server.closeAllConnections();

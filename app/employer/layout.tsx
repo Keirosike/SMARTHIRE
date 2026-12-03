@@ -1,6 +1,19 @@
 import type { ReactNode } from "react";
-import { PortalLayout } from "@/components/auth/PortalLayout";
+import { requireRole } from "@/lib/auth/session";
+import { RecruitmentLayout } from "@/components/shared/RecruitmentLayout";
+import type { WorkspaceLink } from "@/components/shared/WorkspaceNavigation";
 
-export default function Layout({ children }: { children: ReactNode }) {
-  return <PortalLayout role="employer">{children}</PortalLayout>;
+const links: WorkspaceLink[] = [
+  { href: "/employer", label: "Dashboard" },
+  { href: "/employer/jobs", label: "Manage Jobs", match: "/employer/jobs/" },
+  { href: "/employer/jobs/new", label: "Post a Job" },
+  { href: "/employer/candidates", label: "Candidates" },
+  { href: "/employer/shortlisted", label: "Shortlisted Candidates" },
+  { href: "/employer/company", label: "Company Profile", match: "/employer/company/" },
+  { href: "/employer/settings", label: "Account Settings" },
+];
+
+export default async function Layout({ children }: { children: ReactNode }) {
+  await requireRole("employer");
+  return <RecruitmentLayout title="Employer workspace" links={links}>{children}</RecruitmentLayout>;
 }

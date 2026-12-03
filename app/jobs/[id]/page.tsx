@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getCurrentAccount } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { CompanyMark } from "@/components/jobs/CompanyMark";
+import { RecruitmentDescription } from "@/components/jobs/RecruitmentDescription";
 import { PublicJobNavigation } from "@/components/jobs/PublicJobNavigation";
 import { createPublicJobsClient, listingDate } from "@/lib/jobs/search";
 import { JobAction } from "@/components/jobs/JobAction";
@@ -14,7 +15,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
   const client = await createClient();
-  const { data: job, error } = await createPublicJobsClient().from("jobs").select("title, location, description, company_id, company_name, required_skills, published_at, employment_type, work_arrangement, salary_label, show_company_logo")
+  const { data: job, error } = await createPublicJobsClient().from("jobs").select("title, location, description, company_id, company_name, required_skills, published_at, employment_type, work_arrangement, salary_label, show_company_logo, responsibilities, required_qualifications, preferred_qualifications, education_requirements, experience_requirements, application_deadline")
     .eq("id", id).is("closed_at", null).not("published_at", "is", null).maybeSingle();
   if (error) return <main className="wrap py-8"><p role="alert">The job could not be loaded.</p></main>;
   if (!job) notFound();
@@ -45,7 +46,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           {job.published_at && <time dateTime={job.published_at}>Posted {listingDate(job.published_at)}</time>}
         </div>
         {job.salary_label && <p className="font-semibold">{job.salary_label}</p>}
-        <p className="whitespace-pre-wrap">{job.description}</p>
+        <RecruitmentDescription job={job} />
         <h2 className="font-semibold">Required skills</h2>
         <ul className="flex flex-wrap gap-2">{(job.required_skills as string[]).map((skill) =>
           <li key={skill} className="max-w-full rounded-lg bg-blue-50 px-2 py-1">{skill}</li>)}</ul>
@@ -55,6 +56,10 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             <label className="flex min-h-11 items-start gap-2">
               <input type="checkbox" name="consent" required className="mt-1 shrink-0" />
               <span>Share my current profile resume, display name, email, and matching skills with {job.company_name}. Replacing or removing my profile resume also changes what this employer can view.</span>
+            </label>
+            <label className="flex min-h-11 items-start gap-2">
+              <input type="checkbox" name="share_qualifications" className="mt-1 shrink-0" />
+              <span>Also share my professional headline, saved skills, education, and work experience with {job.company_name} for this application (optional).</span>
             </label>
           </JobAction> : applicant ? <Link className="button primary" href="/applicant/profile#resume">Add a profile resume to apply</Link> :
             account.status !== "active" && <Link className="button primary" href="/login">Sign in to apply</Link>}

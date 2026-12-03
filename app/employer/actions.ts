@@ -15,7 +15,7 @@ export async function saveCompanyStep(step: keyof typeof schemas, _: ProfileForm
   const client = await createClient();
   const { error } = await client.rpc("save_company_onboarding_step", { step, fields: parsed.data });
   if (error) return { error: "The company profile could not be saved. Check that you own the company and try again." };
-  revalidatePath("/employer");
+  revalidatePath("/employer", "layout");
   const next = steps[steps.indexOf(step) + 1];
-  redirect(next ? "/employer?step=" + next : "/employer/jobs");
+  redirect(next ? "/employer/company/edit?step=" + next : "/employer/jobs");
 }
