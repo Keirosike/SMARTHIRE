@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-export const steps = ["information", "contact", "representative", "verification"] as const;
-export const stepTitles = ["Company information", "Location and contact details", "Employer representative", "Company verification"];
+export const steps = ["information", "contact", "representative"] as const;
+export const stepTitles = ["Company information", "Location and contact details", "Employer representative"];
 export const sizes = ["1–10", "11–50", "51–200", "201–500", "501–1000", "1001+"] as const;
 export const types = ["Sole proprietorship", "Partnership", "Corporation"] as const;
 
@@ -34,17 +34,3 @@ export type Company = {
   contact_email: string | null;
   contact_phone: string | null;
 };
-
-export type Verification = {
-  id: string;
-  company_name: string;
-  company_type: string;
-  identity_version: number;
-  registration_type: string;
-  registration_number: string;
-  has_permit: boolean;
-  status: "pending" | "verified" | "rejected";
-  rejection_reason: string | null;
-};
-
-export const verificationColumns = "id, company_name, company_type, identity_version, registration_type, registration_number, has_permit, status, rejection_reason";

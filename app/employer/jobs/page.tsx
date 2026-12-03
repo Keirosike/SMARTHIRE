@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getEmployerCompany } from "@/lib/employer/server";
 import { ProfileForm, type ProfileField } from "@/components/applicant/ProfileForm";
 import { JobAction } from "@/components/jobs/JobAction";
-import { closeJob, publishJob, reviewApplication } from "@/app/jobs/actions";
+import { closeJob, publishDraft, reviewApplication, saveJobDraft } from "@/app/jobs/actions";
 
 const fields: ProfileField[] = [
   { name: "title", label: "Job title", required: true, maxLength: 160 },
@@ -22,15 +22,17 @@ type Application = {
   status: string;
   submitted_at: string;
 };
-type Listing = { id: string; title: string; closed_at: string | null; job_applications: Application[] };
+type Listing = { id: string; title: string; location: string; description: string; required_skills: string[]; published_at: string | null; closed_at: string | null; job_applications: Application[] };
 
 export default async function Page() {
   const { user } = await requireRole("employer");
   const client = await createClient();
   const { company, error } = await getEmployerCompany(client, user.id);
   const owner = company?.owner_profile_id === user.id;
+  const readiness = owner ? await client.rpc("company_can_publish", { target: company.id }) : null;
+  const canPublish = readiness?.data === true;
   const jobs = owner ? await client.from("jobs")
-    .select("id, title, closed_at, job_applications(applicant_id, applicant_name, contact_email, matched_skills, required_skill_count, status, submitted_at)")
+    .select("id, title, location, description, required_skills, published_at, closed_at, job_applications(applicant_id, applicant_name, contact_email, matched_skills, required_skill_count, status, submitted_at)")
     .eq("company_id", company.id).order("published_at", { ascending: false }).returns<Listing[]>() : null;
   return (
     <main className="wrap space-y-5 py-8">
@@ -41,19 +43,26 @@ export default async function Page() {
       ) : (
         <>
           <section className="card space-y-3">
-            <h2 className="text-xl font-bold">Publish a job</h2>
-            <p>Publishing requires a complete, verified company profile.</p>
-            <ProfileForm action={publishJob} fields={fields} label="Publish job" clearOnSave />
+            <h2 className="text-xl font-bold">Create a job draft</h2>
+            {canPublish ? <ProfileForm action={saveJobDraft.bind(null, null)} fields={fields} label="Save new draft" clearOnSave /> :
+              <p><Link className="underline" href="/employer">Complete your company profile</Link> to create and publish jobs.</p>}
           </section>
           <section className="space-y-3">
             <h2 className="text-xl font-bold">Company listings</h2>
-            {!jobs?.data?.length && <p>No jobs published.</p>}
+            {!jobs?.data?.length && <p>No jobs or drafts yet.</p>}
             {jobs?.data?.map((job) => <article key={job.id} className="card min-w-0 space-y-4 break-words">
               <h3 className="text-lg font-bold">{job.title}</h3>
-              {job.closed_at ? <p>Closed</p> : <div className="flex flex-wrap gap-2">
-                <Link className="button primary" href={"/jobs/" + job.id}>View published job</Link>
+              {!job.published_at ? <>
+                <p>Draft</p>
+                {canPublish && <ProfileForm action={saveJobDraft.bind(null, job.id)} fields={fields}
+                  values={{ title: job.title, location: job.location, description: job.description, skills: job.required_skills.join(", ") }}
+                  label="Save draft changes" />}
+                {canPublish && <JobAction action={publishDraft.bind(null, job.id)} label="Publish job" success="Job published." />}
+              </> : job.closed_at ? <p>Closed</p> : <div className="flex flex-wrap gap-2">
+                {canPublish && <Link className="button primary" href={"/jobs/" + job.id}>View published job</Link>}
                 <JobAction action={closeJob.bind(null, job.id)} label="Close listing" success="Listing closed." />
               </div>}
+              {job.published_at && canPublish && <>
               <div>
                 <h4 className="font-bold">Applications</h4>
                 <p className="text-sm">Sorted by the number of required skills applicants listed on their profile.</p>
@@ -82,6 +91,7 @@ export default async function Page() {
                   </li>
                 ))}
               </ul>
+              </>}
             </article>)}
           </section>
         </>

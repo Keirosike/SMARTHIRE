@@ -77,6 +77,10 @@ export async function verifySignupCode(_: AuthFormState, formData: FormData): Pr
     redirect(`/login?status=${account.status}`);
   }
   await saveApplicantName(client, account);
+  if (pending.employer && account.role === "applicant") {
+    const enrollment = await client.rpc("enroll_employer");
+    if (!enrollment.error) redirect("/employer");
+  }
   redirect(accountDestination(account.role, pending.employer === true));
 }
 

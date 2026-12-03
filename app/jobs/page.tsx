@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 export default async function Page() {
   const client = await createClient();
   const { data, error } = await client.from("jobs").select("id, title, company_name, location")
-    .is("closed_at", null).order("published_at", { ascending: false }).limit(50);
+    .is("closed_at", null).not("published_at", "is", null).order("published_at", { ascending: false }).limit(50);
   return (
     <main className="wrap min-h-screen space-y-5 py-8">
       <h1 className="text-3xl font-bold">Jobs</h1>

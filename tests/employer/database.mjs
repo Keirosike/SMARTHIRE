@@ -50,7 +50,7 @@ try {
     insert into companies (id,name,slug) values ('${id(90)}','Legacy company','legacy-company');
     insert into company_members (company_id,profile_id) values ('${id(90)}','${id(4)}');
   `);
-  for (const migration of migrations.filter((name) => name >= phase5)) await run(readFileSync(`supabase/migrations/${migration}`, "utf8"));
+  for (const migration of migrations.filter((name) => name >= phase5 && name < "20261203000100")) await run(readFileSync(`supabase/migrations/${migration}`, "utf8"));
   assert.deepEqual(await rows(`select owner_profile_id from companies where id='${id(90)}'`), [{ owner_profile_id: null }]);
 
   await as(2);
@@ -217,6 +217,62 @@ try {
   await assert.rejects(rows("select * from employer_requests"), { code: "42501" });
   assert.deepEqual(await rows("select name from storage.objects"), []);
 
+  await run("reset role");
+  await run(readFileSync("supabase/migrations/20261203000100_employer_self_onboarding.sql", "utf8"));
+  await as(1, "aal2");
+  await assert.rejects(run("select enroll_employer()"), { code: "42501" });
+  await assert.rejects(run(`select review_employer_request('${declineId}','approved')`), { code: "42501" });
+  await assert.rejects(run(`select admin_set_account_status('${id(1)}','suspended')`), { code: "22023" });
+  for (const n of [5, 6]) {
+    await as(n);
+    await assert.rejects(run("select enroll_employer()"), { code: "42501" });
+  }
+  await as(7);
+  await assert.rejects(run("insert into employer_requests (company_name,acknowledgement) values ('Retired',true)"), { code: "42501" });
+  await assert.rejects(run(`select admin_set_account_status('${id(2)}','suspended')`), { code: "42501" });
+  await as(1);
+  await assert.rejects(run("select admin_recruitment_overview()"), { code: "42501" });
+  assert.deepEqual(await rows("select id from profiles"), [{ id: id(1) }]);
+  assert.deepEqual(await rows("select id from companies"), []);
+  assert.deepEqual(await rows("select company_id from company_members"), []);
+  await assert.rejects(run(`select admin_set_account_status('${id(2)}','active')`), { code: "42501" });
+  await assert.rejects(run(`update profiles set account_status='active' where id='${id(2)}'`), { code: "42501" });
+  await as(1, "aal2");
+  const [{ overview }] = await rows("select admin_recruitment_overview() as overview");
+  assert.equal(overview.companies.some(({ id }) => id === companyOne), true);
+  assert.equal(overview.jobs.some(({ id }) => id === job), true);
+  assert.equal(overview.accounts.some(({ account_status }) => account_status === "suspended"), true);
+  assert.equal(JSON.stringify(overview).includes("contact_email"), false);
+  await run(`select admin_set_account_status('${id(2)}','active')`);
+  await as(2);
+  await gate(true);
+  assert.deepEqual(await rows(`select id from company_verifications where id='${id(92)}'`), [{ id: id(92) }]);
+  assert.deepEqual(await rows(`select name from storage.objects where name='${evidence(id(92))}'`), [{ name: evidence(id(92)) }]);
+  await assert.rejects(submit(id(93)), { code: "42501" });
+  const [{ id: draft }] = await rows(`select save_job_draft('${companyOne}',null,'New workshop role','Manila','Work with customers',array['Excel']) as id`);
+  await as(3);
+  assert.deepEqual(await rows(`select id from jobs where id='${draft}'`), []);
+  await assert.rejects(run(`select save_job_draft('${companyTwo}',null,'Incomplete','Manila','Test',array['Excel'])`), { code: "42501" });
+  await as(7);
+  await assert.rejects(run(`select apply_for_job('${draft}',true)`), { code: "22023" });
+  await as(2);
+  await run(`select publish_job_draft('${draft}')`);
+  await as(7);
+  await run(`select apply_for_job('${draft}',true)`);
+  await as(2);
+  assert.deepEqual(await rows(`update job_applications set status='shortlisted' where job_id='${draft}' returning status`),
+    [{ status: "shortlisted" }]);
+  await as(1, "aal2");
+  await run(`select admin_set_account_status('${id(2)}','suspended')`);
+  await as(2);
+  assert.deepEqual(await rows("select contact_email from job_applications"), []);
+  await as(7);
+  assert.deepEqual(await rows(`select id from jobs where id='${draft}'`), []);
+  await assert.rejects(run(`select apply_for_job('${draft}',true)`), { code: "22023" });
+  assert.deepEqual(await rows(`select status from job_applications where job_id='${draft}'`), [{ status: "shortlisted" }]);
+  await run("select enroll_employer(); select enroll_employer()");
+  assert.deepEqual(await rows("select role from profiles"), [{ role: "employer" }]);
+  console.log("PASS: Self-enrollment, preserved archives, approval-free jobs, MFA administration, and suspension isolation");
   console.log("PASS: Employer request isolation, Admin MFA, approved role changes, one-company ownership, company isolation, and private logo policies");
   console.log("PASS: Company onboarding, private evidence isolation, MFA decisions, rejection, resubmission, and publication gate");
   console.log("PASS: Verified job publication, public listing, consent, application isolation, skill matching, shortlisting, and closure");

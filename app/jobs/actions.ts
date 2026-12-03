@@ -15,18 +15,29 @@ const listing = z.object({
     .pipe(z.array(z.string().max(80)).min(1).max(12)),
 });
 
-export async function publishJob(_: ProfileFormState, data: FormData): Promise<ProfileFormState> {
+export async function saveJobDraft(draft: string | null, _: ProfileFormState, data: FormData): Promise<ProfileFormState> {
   const { user } = await requireRole("employer");
+  if (draft && !z.uuid().safeParse(draft).success) return { error: "Choose a valid draft." };
   const input = listing.safeParse(Object.fromEntries(data));
   if (!input.success) return { error: "Enter the job details and up to 12 comma-separated skills." };
   const client = await createClient();
   const { company } = await getEmployerCompany(client, user.id);
   if (!company || company.owner_profile_id !== user.id) return { error: "Company ownership is required." };
   const { title, location, description, skills } = input.data;
-  const { error } = await client.rpc("publish_job", {
-    target: company.id, job_title: title, job_location: location, job_description: description, skills,
+  const { error } = await client.rpc("save_job_draft", {
+    target: company.id, draft, job_title: title, job_location: location, job_description: description, skills,
   });
-  if (error) return { error: error.code === "42501" ? "Complete company onboarding and get verified before publishing." : "The listing could not be published." };
+  if (error) return { error: error.code === "42501" ? "Complete your company profile before saving a draft." : "The draft could not be saved." };
+  revalidatePath("/employer/jobs");
+  return { saved: true };
+}
+
+export async function publishDraft(id: string): Promise<ProfileFormState> {
+  await requireRole("employer");
+  if (!z.uuid().safeParse(id).success) return { error: "Choose a valid draft." };
+  const client = await createClient();
+  const { error } = await client.rpc("publish_job_draft", { target: id });
+  if (error) return { error: error.code === "42501" ? "Complete your company profile before publishing." : "The listing could not be published." };
   revalidatePath("/jobs");
   revalidatePath("/employer/jobs");
   return { saved: true };

@@ -147,16 +147,13 @@ try {
   const employer = await newPage(employerRecord);
   const sampleJob = { id: randomUUID(), company_id: employerRecord.company.id, company_name: "Sample Company",
     title: "Fictional Workshop Assistant", location: "Manila", description: "Prepare fictional customer orders.",
-    required_skills: ["communication", "spreadsheet reporting"], closed_at: null };
+    required_skills: ["communication", "spreadsheet reporting"], published_at: new Date().toISOString(), closed_at: null };
   mock.jobs.push(sampleJob);
+  mock.jobs.push({ ...sampleJob, id: randomUUID(), title: "Private workshop draft", published_at: null });
   const employerSetup = await newPage(mock.account("responsive-employer-setup", "employer"));
   mock.verifications.push({ id: randomUUID(), company_id: employerRecord.company.id, company_name: employerRecord.company.name,
     company_type: "Sole proprietorship", identity_version: 1, registration_type: "DTI",
     registration_number: "2026-" + "1".repeat(60), has_permit: true, status: "pending" });
-  const uploadRecord = mock.account("responsive-verification-upload", "employer");
-  uploadRecord.company = { ...employerRecord.company, id: randomUUID(), owner_profile_id: uploadRecord.user.id };
-  uploadRecord.representative = employerRecord.representative;
-  const verificationUpload = await newPage(uploadRecord);
   const adminRecord = mock.accounts.get(emailFor("admin"));
   adminRecord.user.factors = [{ id: randomUUID(), factor_type: "totp", status: "verified" }];
   const adminMfa = await newPage(adminRecord);
@@ -209,10 +206,8 @@ try {
     [employer, "/employer/jobs", "Manage jobs", "employer-jobs", [320]],
     [employer, "/employer?step=contact", "Location and contact details", "company-contact", [390]],
     [employer, "/employer?step=representative", "Employer representative", "company-representative", [768]],
-    [employer, "/employer?step=verification", "Company verification", "company-verification", [390, 1440]],
-    [verificationUpload, "/employer?step=verification", "Company verification", "verification-upload", [320, 768]],
     [employerSetup, "/employer", "Employer Dashboard", "company-onboarding", []],
-    [admin, "/admin", "Pending requests", "admin", [360]],
+    [admin, "/admin", "Recent accounts", "admin", [360]],
     [adminMfa, "/admin", "Verify your authenticator", "mfa", [320]],
     [adminSetup, "/admin", "Verify your authenticator", "mfa-setup", [360]],
   ];

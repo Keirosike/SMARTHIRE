@@ -57,7 +57,7 @@ export function AdminMfa({ factors }: { factors: Factor[] }) {
   return (
     <section className="card max-w-xl space-y-4" aria-labelledby="admin-mfa-heading" aria-busy={pending}>
       <h2 id="admin-mfa-heading" className="text-xl font-bold">Verify your authenticator</h2>
-      <p>Two-factor authentication is required to view and review Employer requests.</p>
+      <p>Two-factor authentication is required to view monitoring data and manage accounts.</p>
       {!selectedFactor ? (
         <button className="button primary" type="button" onClick={enroll} disabled={pending}>
           {pending ? "Setting up…" : "Set up an authenticator"}

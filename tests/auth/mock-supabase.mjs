@@ -93,9 +93,53 @@ export function createAuthMock() {
     const isAdmin = current?.profile?.role === "admin" && current.profile.account_status === "active";
     const canReview = isAdmin && session.aal === "aal2";
     const single = req.headers.accept === "application/vnd.pgrst.object+json";
+    if (url.pathname === "/rest/v1/rpc/enroll_employer") {
+      if (!isApplicant && !isEmployer) return fail("42501", 403);
+      current.profile.role = "employer";
+      return respond(null);
+    }
+    const profiles = [...accounts.values()];
+    const complete = (record) => Boolean(record?.company?.company_size && record.company?.business_address && record.representative);
+    const recruiting = (record) => Boolean(complete(record) && record.profile.account_status === "active" &&
+      record.profile.role === "employer" && record.user.email_confirmed_at);
+    const companyOwner = (id) => profiles.find((profile) => profile.company?.id === id);
+    if (url.pathname === "/rest/v1/rpc/admin_recruitment_overview") {
+      if (!canReview) return fail("42501", 403);
+      return respond({ accounts: profiles.filter(({ profile }) => profile && profile.role !== "admin")
+        .map(({ user, profile }) => ({ id: user.id, ...profile })),
+        companies: profiles.filter(({ company }) => company).map((profile) => ({
+          id: profile.company.id, name: profile.company.name, complete: complete(profile),
+        })),
+        jobs: jobs.map((job) => ({ ...job, status: job.closed_at ? "closed" : !job.published_at ? "draft" :
+          recruiting(companyOwner(job.company_id)) ? "published" : "paused" })) });
+    }
+    if (url.pathname === "/rest/v1/rpc/admin_set_account_status") {
+      if (!canReview) return fail("42501", 403);
+      const target = profiles.find(({ user, profile }) => user.id === body.target && profile?.role !== "admin");
+      if (!target) return fail("22023");
+      target.profile.account_status = body.new_status;
+      return respond(null);
+    }
+    if (url.pathname === "/rest/v1/rpc/company_can_publish") {
+      return respond(Boolean(recruiting(current) && current.company?.id === body.target));
+    }
+    if (url.pathname === "/rest/v1/rpc/save_job_draft") {
+      if (!recruiting(current) || current.company?.id !== body.target) return fail("42501", 403);
+      const job = body.draft ? jobs.find((row) => row.id === body.draft && row.company_id === body.target && !row.published_at) :
+        { id: randomUUID(), company_id: body.target, company_name: current.company.name, published_at: null, closed_at: null };
+      if (!job) return fail("42501", 403);
+      Object.assign(job, { title: body.job_title, location: body.job_location, description: body.job_description, required_skills: body.skills });
+      if (!body.draft) jobs.unshift(job);
+      return respond(job.id);
+    }
+    if (url.pathname === "/rest/v1/rpc/publish_job_draft") {
+      const job = jobs.find((row) => row.id === body.target && !row.published_at);
+      if (!recruiting(current) || !job || current.company?.id !== job.company_id) return fail("42501", 403);
+      job.published_at = new Date().toISOString();
+      return respond(null);
+    }
     if (url.pathname === "/rest/v1/rpc/publish_job") {
-      if (!isEmployer || current.company?.id !== body.target ||
-        verifications.find((row) => row.company_id === body.target)?.status !== "verified") return fail("42501", 403);
+      if (!recruiting(current) || current.company?.id !== body.target) return fail("42501", 403);
       const id = randomUUID();
       jobs.unshift({ id, company_id: body.target, company_name: current.company.name, title: body.job_title,
         location: body.job_location, description: body.job_description, required_skills: body.skills.map((skill) => skill.toLowerCase()),
@@ -104,7 +148,7 @@ export function createAuthMock() {
     }
     if (url.pathname === "/rest/v1/rpc/apply_for_job") {
       const job = jobs.find(({ id, closed_at }) => id === body.target && !closed_at);
-      if (!isApplicant || !body.share_contact || !job) return fail("42501", 403);
+      if (!isApplicant || !body.share_contact || !job || !job.published_at || !recruiting(companyOwner(job.company_id))) return fail("42501", 403);
       if (applications.some((row) => row.job_id === job.id && row.applicant_id === current.user.id)) return fail("23505", 409);
       applications.push({ job_id: job.id, applicant_id: current.user.id, applicant_name: current.profile.display_name,
         contact_email: current.user.email, job_title: job.title, company_name: job.company_name, matched_skills: [],
@@ -118,16 +162,17 @@ export function createAuthMock() {
       return respond(null);
     }
     if (url.pathname === "/rest/v1/jobs") {
-      const visible = jobs.filter((job) => (!job.closed_at || (isEmployer && current.company?.id === job.company_id))
+      const visible = jobs.filter((job) => ((job.published_at && !job.closed_at && recruiting(companyOwner(job.company_id))) || (isEmployer && current.company?.id === job.company_id))
         && (!url.searchParams.has("closed_at") || !job.closed_at)
+        && (!url.searchParams.has("published_at") || job.published_at)
         && ["id", "company_id"].every((key) => !url.searchParams.has(key) || url.searchParams.get(key) === `eq.${job[key]}`))
-        .map((job) => ({ ...job, job_applications: isEmployer && current.company?.id === job.company_id ?
+        .map((job) => ({ ...job, job_applications: recruiting(current) && current.company?.id === job.company_id ?
           applications.filter(({ job_id }) => job_id === job.id) : [] }));
       return respond(single ? visible[0] : visible);
     }
     if (url.pathname === "/rest/v1/job_applications") {
       const visible = applications.filter((row) => ((req.method === "GET" && isApplicant && row.applicant_id === current.user.id) ||
-        (isEmployer && jobs.some(({ id, company_id }) => id === row.job_id && company_id === current.company?.id)))
+        (recruiting(current) && jobs.some(({ id, company_id }) => id === row.job_id && company_id === current.company?.id)))
         && ["job_id", "applicant_id"].every((key) => !url.searchParams.has(key) || url.searchParams.get(key) === `eq.${row[key]}`));
       if (req.method === "PATCH") visible.forEach((row) => { row.status = body.status; });
       return respond(single ? visible[0] : visible);
@@ -176,24 +221,6 @@ export function createAuthMock() {
         Object.assign(current.company, body.fields);
       }
       return respond(current.company.id);
-    }
-    if (url.pathname === "/rest/v1/rpc/submit_company_verification") {
-      const company = current?.company;
-      if (!isEmployer || body.target !== company?.id || !current.representative) return fail("42501", 403);
-      if (verifications.some((row) => row.company_id === company.id && row.status === "pending")) return fail("23505", 409);
-      if (!evidence.has(`${company.id}/${body.submission}/registration.pdf`)) return fail("22023");
-      verifications.unshift({ id: body.submission, company_id: company.id, company_name: company.name, company_type: company.company_type,
-        identity_version: company.identity_version, registration_type: body.registration, registration_number: body.registration_id,
-        has_permit: body.permit, status: "pending", rejection_reason: null });
-      return respond(null);
-    }
-    if (url.pathname === "/rest/v1/rpc/review_company_verification") {
-      if (!canReview) return fail("42501", 403);
-      const row = verifications.find(({ id, status }) => id === body.submission && status === "pending");
-      if (!row) return fail("22023");
-      row.status = body.decision;
-      row.rejection_reason = body.decision === "rejected" ? body.reason : null;
-      return respond(null);
     }
     const companyPrefix = "/storage/v1/object/company-logos";
     if (url.pathname.startsWith(companyPrefix + "/")) {
@@ -446,6 +473,7 @@ export function createAuthMock() {
 
   return {
     verifications,
+    evidence,
     resumes,
     jobs,
     applications,

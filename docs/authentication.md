@@ -48,7 +48,7 @@ Signup sends the code through Supabase. The app tracks the pending email address
 ## Employer and administrator provisioning
 
 1. Confirm the person's identity and email outside the app. Have them verify a standard account first.
-2. For an Employer, the user submits a request after signing in. A verified, active Admin with an MFA-authenticated session approves the request after checking company affiliation. The approval updates the exact Auth UUID and records the decision. The Employer creates their company and owner membership together during setup. See the [Employer management guide](employer-management.md).
+2. For an Employer, email signup enrolls the exact signed-in account after OTP. A signed-in Applicant switching roles confirms the change. The Employer creates their company and owner membership together during setup. See the [Employer management guide](employer-management.md).
 3. For the first Admin, obtain separate approval. A trusted operator verifies the exact Auth UUID and active account, checks that no employer memberships remain, then promotes that profile through a privileged database connection. Record who approved it and verify the resulting row. Public signup creates Applicant accounts.
 
 Before exposing administrative tools, enforce administrator MFA at the appropriate application and database boundaries and record privileged actions in an append-only audit trail. Review production Auth rate limits, SMTP delivery, abuse controls, and cookie/session lifetime policies before launch.

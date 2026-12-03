@@ -11,7 +11,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   if (!z.uuid().safeParse(id).success) notFound();
   const client = await createClient();
   const { data: job, error } = await client.from("jobs").select("title, location, description, company_name, required_skills")
-    .eq("id", id).is("closed_at", null).maybeSingle();
+    .eq("id", id).is("closed_at", null).not("published_at", "is", null).maybeSingle();
   if (error) return <main className="wrap py-8"><p role="alert">The job could not be loaded.</p></main>;
   if (!job) notFound();
   const account = await getCurrentAccount();
