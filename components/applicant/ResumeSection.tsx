@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
+import { ActionFeedback, SuccessToast } from "@/components/shared/ActionFeedback";
 import { UploadField } from "@/components/shared/UploadField";
 import { ResumeAnalysis } from "./ResumeAnalysis";
 
@@ -14,6 +16,7 @@ export function ResumeSection({ hasResume, storageAvailable, uploadMaxBytes, ana
 }) {
   const router = useRouter();
   const [pending, setPending] = useState<"upload" | "remove">();
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const uploadLimit = uploadMaxBytes / (1024 * 1024);
@@ -69,7 +72,7 @@ export function ResumeSection({ hasResume, storageAvailable, uploadMaxBytes, ana
             <div className="flex flex-wrap items-center gap-3">
               <a className="button outline" href="/applicant/resume">Download resume</a>
               <button className="button outline" type="button" disabled={!!pending}
-                onClick={() => { if (window.confirm("Remove your current resume?")) void changeResume(); }}>
+                onClick={() => setConfirmRemove(true)}>
                 {pending === "remove" ? "Removing…" : "Remove resume"}
               </button>
             </div>
@@ -83,8 +86,10 @@ export function ResumeSection({ hasResume, storageAvailable, uploadMaxBytes, ana
           {hasResume && analysisAvailable && <ResumeAnalysis savedSkills={savedSkills} />}
         </>
       )}
-      {error && <div className="auth-error text-sm" role="alert">{error}</div>}
-      {status && <div className="muted text-sm" role="status">{status}</div>}
+      {error && <ActionFeedback error>{error}</ActionFeedback>}
+      {status && <SuccessToast onDismiss={() => setStatus("")}>{status}</SuccessToast>}
+      {confirmRemove && <ConfirmationDialog title="Remove your resume?" description="Employers you shared it with will lose access to the current PDF."
+        confirmLabel="Remove resume" onClose={() => setConfirmRemove(false)} onConfirm={() => { setConfirmRemove(false); void changeResume(); }} />}
     </section>
   );
 }

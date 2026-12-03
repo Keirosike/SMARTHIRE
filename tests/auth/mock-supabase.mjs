@@ -7,6 +7,17 @@ export const password = "Initial-test-password1!";
 export const emailFor = (name) => `${name}@example.test`;
 const recoveryTemplate = readFileSync(new URL("../../supabase/templates/recovery.html", import.meta.url), "utf8");
 
+function textFilters(url, row) {
+  return url.searchParams.getAll("or").every((group) =>
+    [...group.matchAll(/(\w+)\.ilike\.("%(?:\\.|[^"\\])*%")/g)].some(([, field, pattern]) =>
+      String(row[field] ?? "").toLowerCase().includes(JSON.parse(pattern).slice(1, -1).replace(/\\([%_\\])/g, "$1").toLowerCase())));
+}
+
+function sliceRange(url, rows) {
+  const offset = Number(url.searchParams.get("offset") ?? 0);
+  return url.searchParams.has("limit") ? rows.slice(offset, offset + Number(url.searchParams.get("limit"))) : rows.slice(offset);
+}
+
 export function createAuthMock() {
   const accounts = new Map();
   const sessions = new Map();
@@ -123,12 +134,14 @@ export function createAuthMock() {
     if (url.pathname === "/rest/v1/rpc/company_can_publish") {
       return respond(Boolean(recruiting(current) && current.company?.id === body.target));
     }
-    if (url.pathname === "/rest/v1/rpc/save_job_draft") {
+    if (["/rest/v1/rpc/save_job_draft", "/rest/v1/rpc/save_job_draft_details"].includes(url.pathname)) {
       if (!recruiting(current) || current.company?.id !== body.target) return fail("42501", 403);
       const job = body.draft ? jobs.find((row) => row.id === body.draft && row.company_id === body.target && !row.published_at) :
         { id: randomUUID(), company_id: body.target, company_name: current.company.name, published_at: null, closed_at: null };
       if (!job) return fail("42501", 403);
       Object.assign(job, { title: body.job_title, location: body.job_location, description: body.job_description, required_skills: body.skills });
+      if ("include_logo" in body) Object.assign(job, { employment_type: body.job_type, work_arrangement: body.arrangement,
+        salary_label: body.salary, show_company_logo: body.include_logo });
       if (!body.draft) jobs.unshift(job);
       return respond(job.id);
     }
@@ -167,18 +180,24 @@ export function createAuthMock() {
       const visible = jobs.filter((job) => ((job.published_at && !job.closed_at && recruiting(companyOwner(job.company_id))) || (isEmployer && current.company?.id === job.company_id))
         && (!url.searchParams.has("closed_at") || !job.closed_at)
         && (!url.searchParams.has("published_at") || job.published_at)
-        && ["id", "company_id"].every((key) => !url.searchParams.has(key) || url.searchParams.get(key) === `eq.${job[key]}`))
+        && ["id", "company_id", "employment_type", "work_arrangement", "show_company_logo"].every((key) => !url.searchParams.has(key) || url.searchParams.get(key) === `eq.${job[key]}`)
+        && textFilters(url, job)
+        && (!url.searchParams.has("required_skills") ||
+          job.required_skills.includes(JSON.parse("[" + url.searchParams.get("required_skills").slice(4, -1) + "]")[0])))
         .map((job) => ({ ...job, job_applications: recruiting(current) && current.company?.id === job.company_id ?
           applications.filter(({ job_id }) => job_id === job.id) : [] }));
-      return respond(single ? visible[0] : visible);
+      if (url.searchParams.get("order")?.startsWith("published_at.asc")) visible.sort((a, b) => String(a.published_at).localeCompare(String(b.published_at)));
+      return respond(single ? visible[0] : sliceRange(url, visible));
     }
     if (url.pathname === "/rest/v1/job_applications") {
       const visible = applications.filter((row) => ((req.method === "GET" && isApplicant && row.applicant_id === current.user.id) ||
         (recruiting(current) && jobs.some(({ id, company_id }) => id === row.job_id && company_id === current.company?.id)))
         && (!url.searchParams.has("share_profile_resume") || row.share_profile_resume)
-        && ["job_id", "applicant_id"].every((key) => !url.searchParams.has(key) || url.searchParams.get(key) === `eq.${row[key]}`));
+        && ["job_id", "applicant_id", "status"].every((key) => !url.searchParams.has(key) || url.searchParams.get(key) === `eq.${row[key]}`)
+        && textFilters(url, row));
       if (req.method === "PATCH") visible.forEach((row) => { row.status = body.status; });
-      return respond(single ? visible[0] : visible);
+      if (req.method === "HEAD") res.setHeader("Content-Range", `0-${Math.max(0, visible.length - 1)}/${visible.length}`);
+      return respond(single ? visible[0] : sliceRange(url, visible));
     }
     const evidencePrefix = "/storage/v1/object/company-verification-documents";
     const canReadEvidence = (row) => !!row && (canReview || (isEmployer && row.company_id === current.company?.id));

@@ -1,6 +1,8 @@
 "use client";
 
 import { startTransition, useActionState, useRef, type FormEvent } from "react";
+import { controlClass } from "@/components/shared/Workspace";
+import { ActionFeedback } from "@/components/shared/ActionFeedback";
 import type { EntryValues, ProfileFormState } from "@/lib/applicant/profile";
 
 export type ProfileField = {
@@ -13,7 +15,7 @@ export type ProfileField = {
 };
 
 type ProfileAction = (state: ProfileFormState, form: FormData) => Promise<ProfileFormState>;
-const control = "min-w-0 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 min-h-11";
+const control = controlClass;
 
 export function ProfileForm({ action, fields, values, label, clearOnSave }: {
   action: ProfileAction;
@@ -58,8 +60,8 @@ export function ProfileForm({ action, fields, values, label, clearOnSave }: {
       </fieldset>
       <div className="flex flex-wrap items-center gap-3">
         <button className="button primary" disabled={pending}>{pending ? "Saving…" : label}</button>
-        {state.error && <span className="auth-error text-sm" role="alert">{state.error}</span>}
-        {state.saved && !pending && <span className="muted text-sm" role="status">Saved.</span>}
+        {state.error && <ActionFeedback error>{state.error}</ActionFeedback>}
+        {state.saved && !pending && <ActionFeedback>Saved.</ActionFeedback>}
       </div>
     </form>
   );
@@ -71,7 +73,7 @@ export function RemoveEntryForm({ action }: { action: ProfileAction }) {
     <form action={dispatch} className="mt-3 flex flex-wrap items-center gap-3"
       onSubmit={(event) => { if (!window.confirm("Remove this entry from your profile?")) event.preventDefault(); }}>
       <button className="button outline" disabled={pending}>{pending ? "Removing…" : "Remove entry"}</button>
-      {state.error && <span className="auth-error text-sm" role="alert">{state.error}</span>}
+      {state.error && <ActionFeedback error>{state.error}</ActionFeedback>}
     </form>
   );
 }

@@ -1,11 +1,10 @@
-import { FileSearch, ScanLine, ListOrdered, ListChecks, Activity, PanelsTopLeft } from "lucide-react";
+import { FileSearch, ScanLine, ListOrdered, Activity, PanelsTopLeft } from "lucide-react";
 import { SectionHeading } from "./SectionHeading";
 
 const features = [
-  { Icon: FileSearch, title: "AI-Assisted Resume Screening", text: "Extract skills, education, and work experience from uploaded resumes." },
-  { Icon: ScanLine, title: "Semantic Skill Matching", text: "Identify related qualifications beyond exact-keyword searches." },
-  { Icon: ListOrdered, title: "Candidate Ranking", text: "Compare applicants using transparent, job-related qualification scores." },
-  { Icon: ListChecks, title: "Shortlist Recommendations", text: "Identify candidates whose qualifications warrant further review." },
+  { Icon: FileSearch, title: "AI Resume Feedback", text: "Review suggested skills and feedback from a PDF resume when AI analysis is available." },
+  { Icon: ScanLine, title: "Required Skill Matching", text: "Compare required skills with the skills candidates added to their profiles." },
+  { Icon: ListOrdered, title: "Candidate Ranking", text: "See which required skills matched for each application." },
   { Icon: Activity, title: "Applicant Tracking", text: "Follow the progress of submitted job applications." },
   { Icon: PanelsTopLeft, title: "Recruitment Dashboard", text: "Manage job postings, applications, and recruitment activities in one place." },
 ];

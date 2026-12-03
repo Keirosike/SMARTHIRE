@@ -2,12 +2,12 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { SectionHeading } from "./SectionHeading";
 
 const questions = [
-  ["What is SmartHire Agent?", "SmartHire Agent is an AI-assisted recruitment platform designed for job seekers and hiring teams. This site previews the planned experience."],
-  ["How does AI-assisted resume screening work?", "The planned screening workflow extracts qualifications from a resume and compares them with the requirements specified for a job."],
-  ["What resume formats are supported?", "The planned upload workflow supports PDF and DOCX resumes."],
+  ["What is SmartHire Agent?", "SmartHire Agent is an AI-assisted recruitment platform designed for job seekers and hiring teams. Applicants can find jobs and track applications. Employers can publish openings and review candidates."],
+  ["How does AI-assisted resume screening work?", "With your consent, AI resume analysis can suggest skills and give feedback on a fictional PDF. You decide which skills to add to your profile."],
+  ["What resume formats are supported?", "SmartHire supports PDF resumes. The upload screen shows the size limit for your environment."],
   ["Does AI make the final hiring decision?", "Recruiters review the recommendations and make the final hiring decisions."],
-  ["How can applicants track their applications?", "Once accounts and applications are available, applicants will be able to view their status from the applicant dashboard."],
-  ["How is applicant information protected?", "The planned system limits resume access to authorized users. Resume uploads are unavailable on this demonstration site."],
+  ["How can applicants track their applications?", "Open My Applications in the Applicant workspace to view the status of each submission."],
+  ["How is applicant information protected?", "Your PDF is stored privately. Employers can access it when you share it with them through a job application."],
 ];
 
 export function FAQSection() {

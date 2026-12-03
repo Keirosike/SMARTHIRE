@@ -1,20 +1,16 @@
-import Image from "next/image";
+import Link from "next/link";
+import { JobSearch } from "@/components/jobs/JobSearch";
+import { Panel } from "@/components/shared/Workspace";
 
 export function HeroSection() {
-  return (
-    <section className="hero" id="home" aria-labelledby="hero-title">
-      <Image className="hero-image" src="/images/landing/hero.webp" alt="" fill priority sizes="100vw" />
-      <div className="wrap hero-content">
-        <div className="hero-copy">
-          <p className="hero-label">Recruitment in the Philippines</p>
-          <h1 id="hero-title">Find your next <span>opportunity.</span></h1>
-          <p className="hero-description">Explore jobs across the Philippines. Hiring teams can see how SmartHire helps them review applications and compare qualifications for a role.</p>
-          <div className="actions">
-            <a className="button inverse" href="#jobs">Explore Jobs</a>
-            <a className="button on-dark" href="#employers">For Employers</a>
-          </div>
-        </div>
+  return <section id="home" aria-labelledby="hero-title" className="border-b border-blue-100 bg-blue-50 py-8 sm:py-12">
+    <div className="wrap max-w-6xl space-y-5">
+      <div className="max-w-3xl">
+        <h1 id="hero-title" className="text-3xl font-bold tracking-tight sm:text-5xl">Find your next job in the Philippines</h1>
+        <p className="muted mt-3 max-w-xl">Explore open roles, build your professional profile, and apply with your resume.</p>
       </div>
-    </section>
-  );
+      <Panel><JobSearch /></Panel>
+      <Link className="button outline" href="/employer-registration">Hire talent</Link>
+    </div>
+  </section>;
 }

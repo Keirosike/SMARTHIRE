@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. Job cards contain fictional demonstration listings. The account routes handle signup, sign-in, logout, and password recovery. Applicants can manage their profile and resume. Employers can request access and manage an approved company profile. Admins review Employer requests after verifying an authenticator. See the [Employer setup and deployment guide](docs/employer-management.md).
+Open http://localhost:3000. Job cards show published Supabase listings. Applicants can manage a private profile and PDF resume, use consented resume analysis with fictional data, and track applications. Employers can complete onboarding, publish jobs, and review applications. Admin account controls require an authenticator. See the [deployment runbook](docs/mvp-deployment.md).
 
 ## Supabase
 

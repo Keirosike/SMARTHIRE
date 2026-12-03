@@ -4,7 +4,7 @@ import { SectionHeading } from "./SectionHeading";
 const steps = [
   { Icon: BriefcaseBusiness, title: "Post a Job", text: "Employers publish job openings and define their qualification requirements." },
   { Icon: FileUp, title: "Submit a Resume", text: "Applicants discover opportunities and upload their resumes." },
-  { Icon: ScanText, title: "AI-Assisted Screening", text: "The system extracts qualifications and compares them with job requirements." },
+  { Icon: ScanText, title: "Review Resume Skills", text: "Try private AI feedback with a fictional PDF. Review suggested skills before saving them." },
   { Icon: ListChecks, title: "Review and Shortlist", text: "HR staff review candidate recommendations and make the final decisions." },
 ];
 

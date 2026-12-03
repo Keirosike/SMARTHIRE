@@ -1,6 +1,13 @@
 import type { ReactNode } from "react";
-import { PortalLayout } from "@/components/auth/PortalLayout";
+import { ApplicantNavigation } from "@/components/applicant/ApplicantNavigation";
+import { SignOutForm } from "@/components/auth/SignOutForm";
+import { requireRole } from "@/lib/auth/session";
 
-export default function Layout({ children }: { children: ReactNode }) {
-  return <PortalLayout role="applicant">{children}</PortalLayout>;
+export default async function Layout({ children }: { children: ReactNode }) {
+  await requireRole("applicant");
+  return <div className="section-tint min-h-screen">
+    <a className="skip" href="#applicant-content">Skip to content</a>
+    <ApplicantNavigation signOut={<SignOutForm />} />
+    <div id="applicant-content" tabIndex={-1}>{children}</div>
+  </div>;
 }

@@ -6,7 +6,13 @@ import { ProfileForm, type ProfileField } from "@/components/applicant/ProfileFo
 import { JobAction } from "@/components/jobs/JobAction";
 import { closeJob, publishDraft, reviewApplication, saveJobDraft } from "@/app/jobs/actions";
 
+import { employmentTypes, workArrangements } from "@/lib/jobs/metadata";
+
 const fields: ProfileField[] = [
+  { name: "employment_type", label: "Employment type", options: employmentTypes },
+  { name: "work_arrangement", label: "Work arrangement", options: workArrangements },
+  { name: "salary_label", label: "Salary or range with period", maxLength: 120 },
+  { name: "show_company_logo", label: "Public listing logo (uses your current company logo)", options: ["Keep private", "Show on this listing"] },
   { name: "title", label: "Job title", required: true, maxLength: 160 },
   { name: "location", label: "Location", required: true, maxLength: 160 },
   { name: "description", label: "Job description", type: "textarea", required: true, maxLength: 6000 },
@@ -23,7 +29,7 @@ type Application = {
   status: string;
   submitted_at: string;
 };
-type Listing = { id: string; title: string; location: string; description: string; required_skills: string[]; published_at: string | null; closed_at: string | null; job_applications: Application[] };
+type Listing = { employment_type: string | null; work_arrangement: string | null; salary_label: string | null; show_company_logo: boolean; id: string; title: string; location: string; description: string; required_skills: string[]; published_at: string | null; closed_at: string | null; job_applications: Application[] };
 
 export default async function Page() {
   const { user } = await requireRole("employer");
@@ -33,7 +39,7 @@ export default async function Page() {
   const readiness = owner ? await client.rpc("company_can_publish", { target: company.id }) : null;
   const canPublish = readiness?.data === true;
   const jobs = owner ? await client.from("jobs")
-    .select("id, title, location, description, required_skills, published_at, closed_at, job_applications(applicant_id, applicant_name, contact_email, share_profile_resume, matched_skills, required_skill_count, status, submitted_at)")
+    .select("id, title, location, description, required_skills, published_at, closed_at, employment_type, work_arrangement, salary_label, show_company_logo, job_applications(applicant_id, applicant_name, contact_email, share_profile_resume, matched_skills, required_skill_count, status, submitted_at)")
     .eq("company_id", company.id).order("published_at", { ascending: false }).returns<Listing[]>() : null;
   return (
     <main className="wrap space-y-5 py-8">
@@ -56,7 +62,9 @@ export default async function Page() {
               {!job.published_at ? <>
                 <p>Draft</p>
                 {canPublish && <ProfileForm action={saveJobDraft.bind(null, job.id)} fields={fields}
-                  values={{ title: job.title, location: job.location, description: job.description, skills: job.required_skills.join(", ") }}
+                  values={{ title: job.title, location: job.location, description: job.description, skills: job.required_skills.join(", "),
+                    employment_type: job.employment_type, work_arrangement: job.work_arrangement, salary_label: job.salary_label,
+                    show_company_logo: job.show_company_logo ? "Show on this listing" : "Keep private" }}
                   label="Save draft changes" />}
                 {canPublish && <JobAction action={publishDraft.bind(null, job.id)} label="Publish job" success="Job published." />}
               </> : job.closed_at ? <p>Closed</p> : <div className="flex flex-wrap gap-2">

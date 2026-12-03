@@ -1,4 +1,4 @@
-import { Navbar } from "@/components/shared/Navbar";
+import { PublicJobNavigation } from "@/components/jobs/PublicJobNavigation";
 import { Footer } from "@/components/shared/Footer";
 import { HeroSection } from "@/components/landing/HeroSection";
 import { PlatformHighlights } from "@/components/landing/PlatformHighlights";
@@ -13,13 +13,13 @@ import { CTASection } from "@/components/landing/CTASection";
 export default function Home() {
   return <>
     <a className="skip" href="#main">Skip to content</a>
-    <Navbar />
-    <main id="main">
+    <PublicJobNavigation />
+    <main id="main" className="public-home" tabIndex={-1}>
       <HeroSection />
+      <FeaturedJobs />
       <FeaturesSection />
       <PlatformHighlights />
       <HowItWorks />
-      <FeaturedJobs />
       <EmployersSection />
       <ApplicantsSection />
       <ResponsibleAI />

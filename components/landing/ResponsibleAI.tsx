@@ -2,9 +2,9 @@ import { FileCheck2, ShieldCheck, UserCheck } from "lucide-react";
 import { SectionHeading } from "./SectionHeading";
 
 const principles = [
-  { Icon: FileCheck2, title: "Transparent Qualification Matching", text: "Review how each qualification relates to the requirements of the role." },
+  { Icon: FileCheck2, title: "Transparent Qualification Matching", text: "Review which saved applicant skills match job requirements." },
   { Icon: ShieldCheck, title: "Applicant Data Privacy", text: "Limit access to applicant information to authorized recruitment staff." },
-  { Icon: UserCheck, title: "Human Review and Approval", text: "Recruiters review recommendations and make final hiring decisions." },
+  { Icon: UserCheck, title: "Human Review and Approval", text: "Recruiters review applications and decide whom to shortlist." },
 ];
 
 export function ResponsibleAI() {

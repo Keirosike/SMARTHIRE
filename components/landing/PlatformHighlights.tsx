@@ -1,9 +1,9 @@
 import { FileSearch, ScanLine, ListOrdered, UserCheck } from "lucide-react";
 
 const highlights = [
-  { Icon: FileSearch, label: "AI-Assisted Screening" },
-  { Icon: ScanLine, label: "Intelligent Skill Matching" },
-  { Icon: ListOrdered, label: "Explainable Candidate Ranking" },
+  { Icon: FileSearch, label: "AI Resume Feedback" },
+  { Icon: ScanLine, label: "Required Skill Matching" },
+  { Icon: ListOrdered, label: "Candidate Ranking" },
   { Icon: UserCheck, label: "Human-Controlled Hiring" },
 ];
 

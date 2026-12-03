@@ -31,10 +31,11 @@ const sections = {
   },
 } satisfies Record<EntryKind, { title: string; singular: string; titleKey: string; subtitleKey: string | null; fields: ProfileField[] }>;
 
-export function EntrySection({ kind, entries, noWorkExperience = false }: {
+export function EntrySection({ kind, entries, noWorkExperience = false, compact = false }: {
   kind: EntryKind;
   entries: ProfileEntry[];
   noWorkExperience?: boolean;
+  compact?: boolean;
 }) {
   const { title, singular, titleKey, subtitleKey, fields } = sections[kind];
   const addForm = <ProfileForm action={saveEntry.bind(null, kind, undefined)} fields={fields} label={`Add ${singular}`} clearOnSave />;
@@ -53,11 +54,11 @@ export function EntrySection({ kind, entries, noWorkExperience = false }: {
           </div>
         </details>
       ))}
-      {kind === "skills" && <SuggestedSkills savedNames={entries.flatMap(({ name }) => name ? [name] : [])} />}
-      {kind === "experience" ? (
+      {!compact && kind === "skills" && <SuggestedSkills savedNames={entries.flatMap(({ name }) => name ? [name] : [])} />}
+      {(compact || kind === "experience") ? (
         <details className="rounded-lg border border-blue-200 bg-blue-50/40 px-4 py-3">
           <summary className="cursor-pointer text-sm font-bold text-blue-800">Add {singular}</summary>
-          <div className="mt-4">{addForm}</div>
+          <div className="mt-4 space-y-3">{compact && kind === "skills" && <SuggestedSkills savedNames={entries.flatMap(({ name }) => name ? [name] : [])} />}{addForm}</div>
         </details>
       ) : addForm}
     </section>

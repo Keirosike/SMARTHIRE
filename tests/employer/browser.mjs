@@ -84,10 +84,14 @@ export async function runEmployerScenarios({ page, base, mock, open, at, text, b
   await page.getByLabel("Location").fill("Manila");
   await page.getByLabel("Job description").fill("Help prepare fictional customer orders.");
   await page.getByLabel(/Required skills/).fill("Communication, Excel");
+  await page.getByLabel("Employment type").selectOption("Full-time");
+  await page.getByLabel("Work arrangement").selectOption("Hybrid");
+  await page.getByLabel("Salary or range with period").fill("PHP 30,000 per month");
+  await page.getByLabel(/Public listing logo/).selectOption("Show on this listing");
   await button("Save new draft");
   await text("Workshop Assistant");
   await open("/jobs");
-  await text("No open jobs yet.");
+  await text("No open jobs match your search.");
 
   const archived = randomUUID();
   const companyId = employerRecord.company.id;
@@ -126,6 +130,8 @@ export async function runEmployerScenarios({ page, base, mock, open, at, text, b
   await page.reload();
   await loadedLogo(32);
   const employer = mock.accounts.get(emailFor("employer-signup"));
+  const jobLogoPath = base + "/jobs/" + mock.jobs.at(0).id + "/logo";
+  assert.equal((await page.request.get(jobLogoPath)).status(), 404);
   employer.logoListingDenied = true;
   assert.equal((await page.request.get(base + "/employer/logo")).status(), 404);
   employer.logoListingDenied = false;
@@ -145,11 +151,19 @@ export async function runEmployerScenarios({ page, base, mock, open, at, text, b
   await open("/employer/jobs");
   await button("Publish job");
   await page.getByRole("link", { name: "View published job" }).waitFor();
+  const logo = await sharp({ create: { width: 24, height: 24, channels: 3, background: "#184bc2" } }).png().toBuffer();
+  assert.equal((await page.request.post(base + "/employer/logo", {
+    headers: { origin: base, "content-type": "image/png" }, data: logo,
+  })).status(), 200);
   await logOut();
+  const publicLogo = await page.request.get(jobLogoPath);
+  assert.equal(publicLogo.status(), 200);
+  assert.equal(publicLogo.headers()["content-type"], "image/webp");
+  assert.equal(publicLogo.headers()["cache-control"], "no-store");
   await logIn("candidate-for-job");
   await at("/applicant");
   await open("/jobs");
-  const jobPath = await page.getByRole("link", { name: "View job" }).getAttribute("href");
+  const jobPath = await page.getByRole("link", { name: "Workshop Assistant" }).getAttribute("href");
   await open(jobPath);
   await page.getByRole("link", { name: "Add a profile resume to apply" }).waitFor();
   mock.resumes.set(applicant.user.id + "/resume.pdf", bytes);
@@ -158,7 +172,7 @@ export async function runEmployerScenarios({ page, base, mock, open, at, text, b
   await page.getByRole("checkbox", { name: /Share my current profile resume/ }).check();
   await button("Apply now");
   await page.getByRole("link", { name: "View application status" }).click();
-  await text("Status: submitted");
+  await page.locator("main span").filter({ hasText: /^Submitted$/ }).filter({ visible: true }).waitFor();
   await logOut();
   await logIn("employer-signup");
   await at("/employer");
@@ -190,7 +204,7 @@ export async function runEmployerScenarios({ page, base, mock, open, at, text, b
   await employerAccount.getByRole("button", { name: "Suspend account" }).click();
   await employerAccount.getByRole("button", { name: "Restore account" }).waitFor();
   await open("/jobs");
-  await text("No open jobs yet.");
+  await text("No open jobs match your search.");
   await open("/admin");
   await employerAccount.getByRole("button", { name: "Restore account" }).click();
   await employerAccount.getByRole("button", { name: "Suspend account" }).waitFor();
@@ -202,11 +216,12 @@ export async function runEmployerScenarios({ page, base, mock, open, at, text, b
   await text("Closed");
   await logOut();
   await open("/jobs");
-  await text("No open jobs yet.");
+  await text("No open jobs match your search.");
+  assert.equal((await page.request.get(jobLogoPath)).status(), 404);
   await logIn("candidate-for-job");
   await at("/applicant");
   await open("/applicant/applications");
-  await text("Status: shortlisted");
+  await page.locator("main span").filter({ hasText: /^Shortlisted$/ }).filter({ visible: true }).waitFor();
   await logOut();
   console.log("PASS: Direct Employer onboarding, archived documents, approval-free recruitment, and MFA suspension and restoration");
 }

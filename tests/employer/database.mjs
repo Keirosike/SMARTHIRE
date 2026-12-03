@@ -296,6 +296,29 @@ try {
     [{ share_profile_resume: false }]);
   await as(3);
   assert.deepEqual(await rows(`select applicant_id from job_applications where share_profile_resume`), []);
+  await run("reset role");
+  await run(readFileSync("supabase/migrations/20261203000300_job_discovery_metadata.sql", "utf8"));
+  const draftDetails = (company, job, type = "Full-time") =>
+    `select save_job_draft_details('${company}',${job ? `'${job}'` : "null"},'Discovery role','Manila','Test listing',array['Excel'],'${type}','Hybrid','PHP 30,000 per month',true) as id`;
+  await as(3);
+  await assert.rejects(run(draftDetails(companyOne, null)), { code: "42501" });
+  await as(8);
+  await assert.rejects(run(draftDetails(companyOne, null)), { code: "42501" });
+  await as(2);
+  await assert.rejects(run(draftDetails(companyOne, null, "Invalid")), { code: "23514" });
+  const [{ id: discovery }] = await rows(draftDetails(companyOne, null));
+  assert.deepEqual(await rows(`select show_company_logo, employment_type from jobs where id = '${draft}'`),
+    [{ show_company_logo: false, employment_type: null }]);
+  await run("reset role; set role anon");
+  assert.deepEqual(await rows(`select id from jobs where id = '${discovery}'`), []);
+  await as(2);
+  await run(`select publish_job_draft('${discovery}')`);
+  await assert.rejects(run(draftDetails(companyOne, discovery)), { code: "42501" });
+  await run("reset role; set role anon");
+  assert.deepEqual(await rows(`select show_company_logo, employment_type, work_arrangement, salary_label from jobs where id = '${discovery}'`),
+    [{ show_company_logo: true, employment_type: "Full-time", work_arrangement: "Hybrid", salary_label: "PHP 30,000 per month" }]);
+  await assert.rejects(run(draftDetails(companyOne, null)), { code: "42501" });
+  console.log("PASS: Listing metadata constraints, legacy defaults, draft ownership and opted-in public logo flag");
   console.log("PASS: Profile-resume consent and scope, legacy application privacy, duplicate prevention and skill equivalents");
   console.log("PASS: Self-enrollment, preserved archives, approval-free jobs, MFA administration, and suspension isolation");
   console.log("PASS: Employer request isolation, Admin MFA, approved role changes, one-company ownership, company isolation, and private logo policies");

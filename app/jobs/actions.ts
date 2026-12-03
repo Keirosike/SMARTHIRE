@@ -7,7 +7,13 @@ import { getEmployerCompany } from "@/lib/employer/server";
 import { createClient } from "@/lib/supabase/server";
 import type { ProfileFormState } from "@/lib/applicant/profile";
 
+import { employmentTypes, workArrangements } from "@/lib/jobs/metadata";
+
 const listing = z.object({
+  employment_type: z.union([z.enum(employmentTypes), z.literal("")]).optional(),
+  work_arrangement: z.union([z.enum(workArrangements), z.literal("")]).optional(),
+  salary_label: z.string().trim().max(120).optional(),
+  show_company_logo: z.enum(["", "Show on this listing", "Keep private"]).optional(),
   title: z.string().trim().min(1).max(160),
   location: z.string().trim().min(1).max(160),
   description: z.string().trim().min(1).max(6000),
@@ -24,8 +30,10 @@ export async function saveJobDraft(draft: string | null, _: ProfileFormState, da
   const { company } = await getEmployerCompany(client, user.id);
   if (!company || company.owner_profile_id !== user.id) return { error: "Company ownership is required." };
   const { title, location, description, skills } = input.data;
-  const { error } = await client.rpc("save_job_draft", {
+  const { error } = await client.rpc("save_job_draft_details", {
     target: company.id, draft, job_title: title, job_location: location, job_description: description, skills,
+    job_type: input.data.employment_type ?? "", arrangement: input.data.work_arrangement ?? "",
+    salary: input.data.salary_label ?? "", include_logo: input.data.show_company_logo === "Show on this listing",
   });
   if (error) return { error: error.code === "42501" ? "Complete your company profile before saving a draft." : "The draft could not be saved." };
   revalidatePath("/employer/jobs");

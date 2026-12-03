@@ -14,7 +14,10 @@ const require = createRequire(import.meta.url);
 const { chromium } = require(require.resolve("playwright-core", {
   paths: [process.env.SMARTHIRE_TEST_TOOLS ?? process.cwd()],
 }));
-const widths = [320, 360, 375, 390, 412, 768, 1024, 1280, 1440];
+const axe = process.env.SMARTHIRE_TEST_AXE === "1" ? require(require.resolve("axe-core", {
+  paths: [process.env.SMARTHIRE_TEST_TOOLS ?? process.cwd()],
+})) : null;
+const widths = [320, 360, 375, 390, 412, 430, 768, 1024, 1280, 1440, 1920];
 const screenshots = mkdtempSync(join(tmpdir(), "smarthire-responsive-"));
 const mock = createAuthMock();
 mock.server.listen(0, "127.0.0.1");
@@ -149,7 +152,8 @@ try {
   const employer = await newPage(employerRecord);
   const sampleJob = { id: randomUUID(), company_id: employerRecord.company.id, company_name: "Sample Company",
     title: "Fictional Workshop Assistant", location: "Manila", description: "Prepare fictional customer orders.",
-    required_skills: ["communication", "spreadsheet reporting"], published_at: new Date().toISOString(), closed_at: null };
+    required_skills: ["communication", "spreadsheet reporting"], published_at: new Date().toISOString(), closed_at: null,
+    employment_type: "Full-time", work_arrangement: "Hybrid", salary_label: "PHP 30,000 per month", show_company_logo: false };
   mock.jobs.push(sampleJob);
   mock.jobs.push({ ...sampleJob, id: randomUUID(), title: "Private workshop draft", published_at: null });
   const employerSetup = await newPage(mock.account("responsive-employer-setup", "employer"));
@@ -185,8 +189,8 @@ try {
   }
 
   const screens = [
-    [guest, "/", "Find your next opportunity.", "landing", [375, 1440]],
-    [guest, "/jobs", "Jobs", "jobs", [390]],
+    [guest, "/", "Find your next job in the Philippines", "landing", [375, 1440]],
+    [guest, "/jobs", "Find jobs", "jobs", [390, 1440]],
     [guest, "/jobs/" + sampleJob.id, sampleJob.title, "job-detail", [320]],
     [applicant, "/jobs/" + sampleJob.id, sampleJob.title, "job-application", [320]],
     [guest, "/login", "Sign in", "login", [390]],
@@ -198,11 +202,14 @@ try {
     [guest, "/auth/confirm", "This link is invalid or expired", "invalid-recovery", []],
     [recovery, "/reset-password", "Choose a new password", "reset-password", [360]],
     [otp, "/verify-email", "Verify your email", "otp", [320]],
-    [applicant, "/applicant#personal", "Personal information", "applicant-personal", [390]],
-    [applicant, "/applicant#education", "Education", "applicant-education", []],
-    [applicant, "/applicant#experience", "Work experience", "applicant-experience", []],
-    [applicant, "/applicant#skills", "Skills", "applicant-skills", []],
-    [applicant, "/applicant#resume", "Resume", "applicant-resume", []],
+    [applicant, "/applicant", "Applicant dashboard", "applicant-home", [390, 1440]],
+    [applicant, "/applicant/profile#personal", "My profile", "applicant-personal", [390]],
+    [applicant, "/applicant/profile#education", "Education", "applicant-education", []],
+    [applicant, "/applicant/profile#experience", "Work experience", "applicant-experience", []],
+    [applicant, "/applicant/profile#skills", "Skills", "applicant-skills", []],
+    [applicant, "/applicant/profile/setup", "Guided profile setup", "applicant-setup", []],
+    [applicant, "/applicant/resume-analysis", "AI resume analysis", "applicant-resume", [390]],
+    [applicant, "/applicant/settings", "Account settings", "applicant-settings", []],
     [applicant, "/employer-registration", "Employer access", "employer-request", []],
     [applicant, "/applicant/applications", "My applications", "applications", [390]],
     [employer, "/employer?step=information", "Company information", "employer", [768]],
@@ -218,8 +225,9 @@ try {
   let checks = 0;
   for (const [page, path, heading, name, shots] of screens) {
     await open(page, path, heading);
-    if (name === "landing") await page.locator(".job-details summary").first().click();
-    if (name === "applicant-education") await page.locator("#education summary").first().click();
+    if (name === "applicant-personal") await page.getByText("Edit personal information", { exact: true }).click();
+    if (name === "applicant-education") await page.locator("#education summary").filter({ hasText: "Add education" }).click();
+    if (name === "applicant-skills") await page.locator("#skills summary").filter({ hasText: "Add skill" }).click();
     if (name === "applicant-experience") await page.locator("#experience summary").filter({ hasText: "Add experience" }).click();
     if (name === "applicant-resume") {
       await page.getByText("Get AI resume feedback", { exact: true }).click();
@@ -242,8 +250,15 @@ try {
         assert.equal(await menu.getAttribute("aria-expanded"), "false");
         assert.equal(await menu.evaluate((el) => el === document.activeElement), true);
       }
-      if (["applicant-personal", "employer", "company-onboarding"].includes(name)) {
-        const disclosureName = name === "applicant-personal" ? "Profile steps" : "Onboarding steps";
+      if (name === "applicant-home" && width < 1024) {
+        const toggle = page.getByRole("button", { name: "Open workspace menu" });
+        await toggle.press("Enter");
+        await page.getByRole("navigation", { name: "Applicant navigation" }).getByRole("link", { name: "AI Resume Analysis" }).waitFor();
+        await page.keyboard.press("Escape");
+        assert.equal(await toggle.evaluate((element) => element === document.activeElement), true);
+      }
+      if (["applicant-setup", "employer", "company-onboarding"].includes(name)) {
+        const disclosureName = name === "applicant-setup" ? "Profile steps" : "Onboarding steps";
         const disclosure = page.getByRole("button", { name: disclosureName });
         if (width < 1024) {
           await disclosure.click();
@@ -264,6 +279,7 @@ try {
       checks++;
     }
     const shortControls = { signup: ["#confirmPassword", "Create applicant account"],
+      jobs: ['[name="location"]', "Find jobs"], "applicant-personal": ['[name="headline"]', "Save personal information"],
       otp: ["#signup-code", "Verify email"], "reset-password": ["#confirmPassword", "Update password"],
       mfa: ['[name="code"]', "Verify code"] };
     if (shortControls[name]) {
@@ -272,6 +288,14 @@ try {
       await page.locator(input).focus();
       await page.getByRole("button", { name: button, exact: true }).click({ trial: true });
       await checkLayout(page, `${name} in shortened viewport`);
+    }
+    if (axe && ["landing", "jobs", "login", "otp", "applicant-home", "applicant-personal", "applicant-resume", "applications", "mfa"].includes(name)) {
+      await page.setViewportSize({ width: 390, height: 850 });
+      await page.addScriptTag({ content: axe.source });
+      const violations = await page.evaluate(async () => (await window.axe.run({
+        runOnly: { type: "rule", values: ["color-contrast", "label", "button-name", "link-name"] },
+      })).violations.map(({ id, nodes }) => [id, nodes.map(({ target }) => target)]));
+      assert.deepEqual(violations, [], `Accessibility findings on ${name}`);
     }
     if (name === "applicant-resume") {
       assert.equal(applicantRecord.entries.skills.some(({ name }) => name === "Communication"), false);
@@ -289,6 +313,37 @@ try {
   await applicant.getByRole("button", { name: "Apply now" }).click();
   await applicant.getByRole("link", { name: "View application status" }).waitFor();
   assert.deepEqual(mock.applications.find(({ applicant_id }) => applicant_id === applicantRecord.user.id)?.matched_skills, ["communication"]);
+  await guest.goto(base + "/jobs?q=Workshop&location=Manila&skill=spreadsheet+reporting&type=Full-time&arrangement=Hybrid");
+  await guest.getByRole("link", { name: sampleJob.title }).waitFor();
+  assert.equal(await guest.getByText("Private workshop draft", { exact: true }).count(), 0);
+  await guest.goto(base + "/jobs?q=Workshop&location=Cebu");
+  await guest.getByText("No open jobs match your search.").waitFor();
+  await applicant.goto(base + "/applicant/applications?q=Workshop&status=submitted");
+  await applicant.setViewportSize({ width: 390, height: 850 });
+  await applicant.getByRole("heading", { name: sampleJob.title }).waitFor();
+  await applicant.goto(base + "/applicant/applications?status=declined");
+  await applicant.getByText("No applications match your search.").waitFor();
+  await applicant.goto(base + "/applicant/profile#resume");
+  await applicant.getByRole("button", { name: "Remove resume" }).click();
+  const dialog = applicant.getByRole("dialog", { name: "Remove your resume?" });
+  await dialog.waitFor();
+  await applicant.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  assert.equal(await applicant.getByRole("button", { name: "Remove resume" }).evaluate((el) => el === document.activeElement), true);
+  for (let i = 1; i <= 13; i++) {
+    mock.jobs.push({ ...sampleJob, id: randomUUID(), title: "Fictional archive role " + i,
+      published_at: new Date(Date.UTC(2024, 0, i)).toISOString() });
+  }
+  await guest.goto(base + "/jobs?q=Fictional+archive+role&sort=oldest");
+  const titles = guest.locator("main h3 a");
+  assert.equal(await titles.count(), 12);
+  assert.equal(await titles.first().textContent(), "Fictional archive role 1");
+  await guest.getByRole("link", { name: "Next", exact: true }).click();
+  await guest.waitForURL((url) => url.searchParams.get("page") === "2");
+  await titles.filter({ hasText: /^Fictional archive role 13$/ }).waitFor();
+  assert.equal(await titles.count(), 1);
+  assert.equal(await titles.first().textContent(), "Fictional archive role 13");
+  console.log("PASS: Job filters, application filters, and keyboard resume dialog");
   console.log("PASS: Applicant-confirmed resume skills contribute to recruitment matching");
   console.log(`PASS: ${checks} viewport checks. Screenshots: ${screenshots}`);
 } catch (error) {

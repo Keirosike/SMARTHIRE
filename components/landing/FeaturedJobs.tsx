@@ -1,12 +1,19 @@
 import Link from "next/link";
-import { sampleJobs } from "@/data/sampleJobs";
-import { JobCard } from "./JobCard";
-import { SectionHeading } from "./SectionHeading";
+import { getOpenJobs } from "@/lib/jobs/search";
+import { ListingCard } from "@/components/jobs/ListingCard";
+import { ResultState } from "@/components/shared/Workspace";
 
-export function FeaturedJobs() {
-  return <section className="section wrap" id="jobs">
-    <SectionHeading label="Explore opportunities" title="Featured jobs" description="Six fictional listings in Panabo City, Davao City, and Tagum City." />
-    <div className="grid-three">{sampleJobs.map((job) => <JobCard key={job.title} job={job} />)}</div>
-    <div className="center-action"><Link className="button outline" href="/jobs">Browse All Jobs</Link><p>Live job listings are coming soon.</p></div>
+export async function FeaturedJobs() {
+  const { data, error } = await getOpenJobs({}, 3);
+  return <section className="section-tint py-8 sm:py-10" id="jobs" aria-labelledby="recent-listings">
+    <div className="wrap max-w-6xl space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="recent-listings" className="text-2xl font-bold">Recently posted jobs</h2>
+        <Link className="button outline" href="/jobs">Browse all jobs</Link>
+      </div>
+      {error ? <ResultState error>Recent listings could not be loaded.</ResultState> : !data.length ?
+        <ResultState>No open listings yet.</ResultState> :
+        <ul className="grid gap-3 md:grid-cols-3">{data.map((job) => <li key={job.id}><ListingCard job={job} /></li>)}</ul>}
+    </div>
   </section>;
 }

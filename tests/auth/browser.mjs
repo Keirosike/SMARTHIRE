@@ -78,7 +78,14 @@ try {
     await page.locator("#password").fill(secret);
     await button("Sign in");
   };
-  const logOut = async () => { await button("Sign out"); await at("/login"); };
+  const logOut = async () => {
+    const workspaceMenu = page.getByRole("button", { name: "Open workspace menu" });
+    if (await workspaceMenu.isVisible()) await workspaceMenu.click();
+    const account = page.getByText("Account", { exact: true });
+    if (await account.isVisible()) await account.click();
+    await button("Sign out");
+    await at("/login");
+  };
 
   for (const path of ["/applicant", "/employer", "/admin"]) {
     await open(path);
@@ -149,8 +156,11 @@ try {
   assert.deepEqual(await slots.allTextContents(), ["6", "5", "4", "3", "2", "1"]);
   await button("Verify email");
   await at("/applicant");
-  await text("Applicant Dashboard");
+  await text("Applicant dashboard");
   assert.equal(mock.accounts.get(emailFor("applicant")).profile.display_name, "Sample Applicant");
+  await page.getByRole("link", { name: "Open profile" }).click();
+  await page.getByRole("link", { name: "Guided setup" }).click();
+  await at("/applicant/profile/setup");
   const completion = (score) => page.locator(`progress[value="${score}"]`).waitFor();
   const profileNavigation = page.getByRole("navigation", { name: "Applicant profile sections" });
   const openSection = (section) => profileNavigation.locator(`a[href="#${section}"]`).click();
@@ -244,8 +254,8 @@ try {
     assert.equal(downloaded.status(), 200);
     assert.deepEqual(await downloaded.body(), bytes);
   }
-  page.once("dialog", (dialog) => dialog.accept());
   await resume.getByRole("button", { name: "Remove resume" }).click();
+  await page.getByRole("dialog", { name: "Remove your resume?" }).getByRole("button", { name: "Remove resume" }).click();
   await completion(80);
   assert.equal((await page.request.get(base + "/applicant/resume")).status(), 404);
   await openSection("skills");
@@ -269,10 +279,10 @@ try {
   await context.addCookies([{ ...stored, value: "base64-" + Buffer.from(JSON.stringify(session)).toString("base64url") }]);
   const refreshes = mock.refreshCount();
   await open("/applicant");
-  await text("Applicant Dashboard");
+  await text("Applicant dashboard");
   assert.ok(mock.refreshCount() > refreshes);
   await page.reload();
-  await text("Applicant Dashboard");
+  await text("Applicant dashboard");
   const activeCookie = (await context.cookies()).find(({ name }) => name.endsWith("-auth-token"));
   const { refresh_token: refreshToken } = JSON.parse(Buffer.from(activeCookie.value.slice(7), "base64url").toString());
   await logOut();
@@ -316,7 +326,7 @@ try {
   await at("/applicant");
   assert.equal(mock.accounts.get(emailFor("google-new")).profile.role, "applicant");
   await page.reload();
-  await text("Applicant Dashboard");
+  await text("Applicant dashboard");
   await logOut();
   const knownUserId = mock.accounts.get(emailFor("applicant")).user.id;
   mock.selectGoogleAccount("applicant");
