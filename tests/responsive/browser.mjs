@@ -276,6 +276,9 @@ try {
         "Find jobs", applicantSignIn ? "Sign in as an employer" : "Sign in as an applicant",
       ]);
       assert.equal(await links.last().getAttribute("href"), applicantSignIn ? "/employer-registration?mode=sign-in" : "/login");
+      assert.deepEqual(await page.locator("main form button[type=submit]").allTextContents(),
+        ["Sign in", "Continue with Google"]);
+      assert.equal(await page.getByRole("link", { name: "Forgot password?" }).getAttribute("href"), "/forgot-password");
     }
     if (name === "jobs") {
       const loadingPage = await newPage();

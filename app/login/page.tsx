@@ -1,8 +1,5 @@
-import Link from "next/link";
-import { AuthForm } from "@/components/auth/AuthForm";
 import { AuthPanel } from "@/components/auth/AuthPanel";
-import { GoogleSignIn } from "@/components/auth/GoogleSignIn";
-import { login } from "@/app/auth/actions";
+import { SignInForm } from "@/components/auth/SignInForm";
 import { redirectActiveAccount } from "@/lib/auth/session";
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
@@ -20,16 +17,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   return (
     <AuthPanel signIn="applicant" title="Sign in" description="Access your SmartHire account with email or Google.">
       {notice && <p className="auth-notice" role="status">{notice}</p>}
-      <AuthForm mode="login" action={login} />
-      <div className="mt-2 flex justify-end">
-        <Link className="inline-flex min-h-11 items-center font-semibold text-hire-dark underline underline-offset-4" href="/forgot-password">Forgot password?</Link>
-      </div>
-      <p className="auth-divider"><span>or</span></p>
-      <GoogleSignIn showDivider={false} />
-      <nav className="auth-links border-t border-hire-line pt-2" aria-label="Create a SmartHire account">
-        <Link href="/signup">Create an applicant account</Link>
-        <Link href="/employer-registration">Register as an employer</Link>
-      </nav>
+      <SignInForm />
     </AuthPanel>
   );
 }

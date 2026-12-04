@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { loginEmployer, registerEmployer } from "@/app/auth/actions";
+import { registerEmployer } from "@/app/auth/actions";
 import { AuthPanel } from "@/components/auth/AuthPanel";
 import { AuthForm } from "@/components/auth/AuthForm";
 import { GoogleSignIn } from "@/components/auth/GoogleSignIn";
+import { SignInForm } from "@/components/auth/SignInForm";
 import { EmployerRequestForm } from "@/components/employer/EmployerRequestForm";
 import { getCurrentAccount } from "@/lib/auth/session";
 
@@ -15,15 +16,15 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
     const googleError = status === "google-error" || status === "google-cancelled";
     return (
       <AuthPanel signIn={signingIn ? "employer" : undefined} title={signingIn ? "Sign in for Employer access" : "Employer registration"}
-        description="Verify your email and complete your company profile to start hiring.">
+        description={signingIn ? "Access your SmartHire account with email or Google." : "Verify your email and complete your company profile to start hiring."}>
         {googleError && <p role="status" className="auth-notice">Google sign-in did not complete. Try again or sign in with email.</p>}
-        <GoogleSignIn employer />
-        <AuthForm mode={signingIn ? "login" : "signup"} action={signingIn ? loginEmployer : registerEmployer}
-          buttonLabel={signingIn ? "Sign in" : "Create account"} />
-        <div className="auth-links">
-          {signingIn ? <><Link href="/employer-registration">Create an account</Link><Link href="/forgot-password">Forgot password?</Link></> :
-            <Link href="/employer-registration?mode=sign-in">Use your existing account</Link>}
-        </div>
+        {signingIn ? <SignInForm employer /> : <>
+          <GoogleSignIn employer />
+          <AuthForm mode="signup" action={registerEmployer} buttonLabel="Create account" />
+          <div className="auth-links">
+            <Link href="/employer-registration?mode=sign-in">Use your existing account</Link>
+          </div>
+        </>}
       </AuthPanel>
     );
   }
