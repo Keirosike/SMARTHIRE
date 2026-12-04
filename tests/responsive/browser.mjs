@@ -211,6 +211,8 @@ try {
     [guest, "/jobs/" + sampleJob.id, sampleJob.title, "job-detail", [320, 1440]],
     [applicant, "/jobs/" + sampleJob.id, sampleJob.title, "job-application", [320]],
     [guest, "/login", "Sign in", "login", [390]],
+    [guest, "/login", "Sign in", "login-invalid-password", []],
+    [guest, "/login?status=google-error", "Sign in", "login-notice", []],
     [guest, "/signup", "Create an applicant account", "signup", [390, 1440]],
     [guest, "/employer-registration", "Employer registration", "employer-registration", []],
     [guest, "/employer-registration?mode=sign-in", "Sign in for Employer access", "employer-sign-in", []],
@@ -265,6 +267,21 @@ try {
     if (name === "applicant-personal") await page.getByText("Edit personal information", { exact: true }).click();
     if (name === "applicant-education") await page.locator("#education summary").filter({ hasText: "Add education" }).click();
     if (name === "applicant-skills") await page.locator("#skills summary").filter({ hasText: "Add skill" }).click();
+    if (name === "login-notice") {
+      await page.getByRole("status").filter({ hasText: "Google sign-in could not be completed" }).waitFor();
+      await page.getByRole("button", { name: "Show passwords" }).click();
+      assert.equal(await page.locator("#password").getAttribute("type"), "text");
+      assert.equal(await page.getByRole("link", { name: "Register as an employer" }).getAttribute("href"), "/employer-registration");
+    }
+    if (name === "login-invalid-password") {
+      const email = emailFor("responsive-applicant");
+      await page.locator("#email").fill(email);
+      await page.locator("#password").fill("wrong");
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      await page.getByRole("alert").filter({ hasText: "Sign-in failed." }).waitFor();
+      assert.equal(await page.locator("#email").inputValue(), email);
+      assert.equal(await page.locator("#password").inputValue(), "");
+    }
     if (name === "ranked-candidates") {
       assert.match(await page.getByRole("list", { name: "Candidates" }).getByRole("link").first().textContent(), /Fictional Demo Candidate/);
       await page.getByText("Recommended for review", { exact: true }).waitFor();
@@ -364,7 +381,7 @@ try {
       }
       checks++;
     }
-    const shortControls = { signup: ["#confirmPassword", "Create applicant account"],
+    const shortControls = { login: ["#password", "Sign in"], signup: ["#confirmPassword", "Create applicant account"],
       jobs: ['[name="location"]', "Find jobs"], "applicant-personal": ['[name="headline"]', "Save personal information"],
       "job-editor": ['[name="experience_requirements"]', "Save new draft"],
       otp: ["#signup-code", "Verify email"], "reset-password": ["#confirmPassword", "Update password"],

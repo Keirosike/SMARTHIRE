@@ -18,14 +18,18 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   ]);
   const notice = status ? notices.get(status) : null;
   return (
-    <AuthPanel title="Sign in" description="Access your SmartHire account.">
+    <AuthPanel signIn title="Sign in" description="Access your SmartHire account with email or Google.">
       {notice && <p className="auth-notice" role="status">{notice}</p>}
-      <GoogleSignIn />
       <AuthForm mode="login" action={login} />
-      <div className="auth-links">
-        <Link href="/forgot-password">Forgot password?</Link>
-        <Link href="/signup">Create an applicant account</Link>
+      <div className="mt-2 flex justify-end">
+        <Link className="inline-flex min-h-11 items-center font-semibold text-hire-dark underline underline-offset-4" href="/forgot-password">Forgot password?</Link>
       </div>
+      <p className="auth-divider"><span>or</span></p>
+      <GoogleSignIn showDivider={false} />
+      <nav className="auth-links border-t border-hire-line pt-2" aria-label="Create a SmartHire account">
+        <Link href="/signup">Create an applicant account</Link>
+        <Link href="/employer-registration">Register as an employer</Link>
+      </nav>
     </AuthPanel>
   );
 }

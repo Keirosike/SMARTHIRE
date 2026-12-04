@@ -298,6 +298,8 @@ try {
 
   await logIn("applicant", "wrong");
   await text("Sign-in failed.");
+  assert.equal(await page.locator("#email").inputValue(), emailFor("applicant"));
+  assert.equal(await page.locator("#password").inputValue(), "");
   await logIn("suspended");
   await text("This account is suspended.");
   await logIn("missing");

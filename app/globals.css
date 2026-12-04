@@ -153,6 +153,10 @@ h2 + p { margin-top: 14px; }
 .route-placeholder .button { margin-top: 20px; }
 
 .auth-shell { background: var(--tint); }
+.sign-in-shell { background: #f6f8fc; }
+.sign-in-shell .auth-panel { max-width: 440px; border-color: #e0e7f1; border-radius: 12px; }
+.sign-in-shell .auth-panel .button { border-radius: 9px; min-height: 44px; }
+.sign-in-shell .auth-provider { margin-top: 12px; }
 .auth-page { padding: clamp(20px, 5vh, 48px) 16px; }
 .auth-panel {
   width: min(100%, 480px);
