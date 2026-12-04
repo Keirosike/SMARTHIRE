@@ -17,12 +17,13 @@ export type ProfileField = {
 type ProfileAction = (state: ProfileFormState, form: FormData) => Promise<ProfileFormState>;
 const control = controlClass;
 
-export function ProfileForm({ action, fields, values, label, clearOnSave }: {
+export function ProfileForm({ action, fields, values, label, clearOnSave, lockOnSave }: {
   action: ProfileAction;
   fields: readonly ProfileField[];
   values?: EntryValues;
   label: string;
   clearOnSave?: boolean;
+  lockOnSave?: boolean;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [state, dispatch, pending] = useActionState(async (previous: ProfileFormState, data: FormData) => {
@@ -40,7 +41,7 @@ export function ProfileForm({ action, fields, values, label, clearOnSave }: {
 
   return (
     <form ref={formRef} method="post" onSubmit={submit} className="grid min-w-0 gap-4" aria-busy={pending}>
-      <fieldset disabled={pending} className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+      <fieldset disabled={pending || (lockOnSave && state.saved)} className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
         {fields.map(({ name, label: fieldLabel, type, required, maxLength, options }) => (
           <label key={name} className={`grid min-w-0 gap-1 text-sm font-semibold ${type === "textarea" ? "sm:col-span-2" : ""}`}>
             <span>{fieldLabel}{!required && <span className="muted font-normal"> (optional)</span>}</span>
@@ -59,7 +60,7 @@ export function ProfileForm({ action, fields, values, label, clearOnSave }: {
         ))}
       </fieldset>
       <div className="flex flex-wrap items-center gap-3">
-        <button className="button primary" disabled={pending}>{pending ? "Saving…" : label}</button>
+        <button className="button primary" disabled={pending || (lockOnSave && state.saved)}>{pending ? "Saving…" : label}</button>
         {state.error && <ActionFeedback error>{state.error}</ActionFeedback>}
         {state.saved && !pending && <ActionFeedback>Saved.</ActionFeedback>}
       </div>

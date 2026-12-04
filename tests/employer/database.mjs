@@ -363,6 +363,59 @@ try {
   await run("reset role; set role anon");
   assert.deepEqual(await rows(`select id from jobs where id='${recruitment}'`), []);
   console.log("PASS: Recruitment fields, deadline, application-scoped qualifications, company isolation and MFA monitoring/moderation");
+  await run("reset role");
+  await run(readFileSync("supabase/migrations/20261204000200_recruitment_intelligence.sql", "utf8"));
+  const pairs = JSON.parse(readFileSync("tests/employer/semantic-pairs.json", "utf8"));
+  for (const [wanted, evidence, expected] of pairs) {
+    const match = await db.query("select smarthire_private.recruitment_match($1,$2) as category", [wanted, evidence]);
+    assert.equal(match.rows[0].category, expected, wanted + " / " + evidence);
+  }
+  await as(2);
+  const [{ id: intelligence }] = await rows(`select save_recruitment_draft('${companyOne}', null,
+    '{"title":"Reporting role","location":"Manila","description":"Reporting","education_requirements":"BS in IT",
+      "experience_requirements":"2 years of Analyst","preferred_qualifications":"Python","required_qualifications":"Age under 30"}',
+    array['Excel','Database querying']) as id`);
+  await run(`select publish_job_draft('${intelligence}')`);
+  const preview = `select my_job_compatibility(array['${intelligence}'::uuid]) as result`;
+  await assert.rejects(run(preview), { code: "42501" });
+  await as(8);
+  await run(`insert into applicant_education (applicant_id,institution,credential,field_of_study,start_date,end_date)
+     values ('${id(8)}','Fictional Institute','BS','IT','2018-01-01','2022-01-01');
+    insert into applicant_experience (applicant_id,employer,job_title,start_date,end_date,description)
+     values ('${id(8)}','Fictional Studio','Analyst','2022-01-01','2024-01-01','Built SQL reports')`);
+  const [{ result: firstPreview }] = await rows(preview);
+  const score = firstPreview[intelligence];
+  assert.equal(score.score, 80);
+  assert.equal(score.recommended, true);
+  assert.equal(score.breakdown.length, 5);
+  assert.deepEqual((await rows(preview))[0].result, firstPreview);
+  await run(`select submit_scored_application('${intelligence}','${companyOne}',true,true)`);
+  await run(`reset role; insert into auth.users(id,email,email_confirmed_at)
+    values ('${id(9)}','ranking-tie@example.test',now());
+    insert into storage.objects values ('applicant-resumes','${id(9)}/resume.pdf');`);
+  await as(9);
+  assert.equal((await rows(preview))[0].result[intelligence].score, 0);
+  await run("select save_applicant_details('Tie Applicant','Assistant','Manila',null,null)");
+  await run("select add_applicant_skills(array['Microsoft Excel'])");
+  await run(`insert into applicant_education (applicant_id,institution,credential,field_of_study,start_date,end_date)
+     values ('${id(9)}','Fictional Institute','BS','IT','2018-01-01','2022-01-01');
+    insert into applicant_experience (applicant_id,employer,job_title,start_date,end_date,description)
+     values ('${id(9)}','Fictional Studio','Analyst','2022-01-01','2024-01-01','Built SQL reports')`);
+  await run(`select submit_scored_application('${intelligence}','${companyOne}',true,true)`);
+  await as(2);
+  await assert.rejects(run(`update job_applications set compatibility = '{"score":100}' where job_id='${intelligence}'`), { code: "42501" });
+  assert.deepEqual(await rows(`select applicant_id, compatibility_score from job_applications where job_id='${intelligence}'
+    order by compatibility_score desc nulls last, submitted_at, applicant_id`),
+  [{ applicant_id: id(8), compatibility_score: 80 }, { applicant_id: id(9), compatibility_score: 80 }]);
+  await as(8);
+  await run("delete from applicant_experience");
+  assert.equal((await rows(preview))[0].result[intelligence].recommended, false);
+  await as(2);
+  assert.deepEqual((await rows(`select compatibility from job_applications where job_id='${intelligence}'`))[0].compatibility, score);
+  assert.deepEqual(await rows(`select compatibility from job_applications where job_id='${recruitment}'`), [{ compatibility: null }]);
+  await as(3);
+  assert.deepEqual(await rows(`select compatibility from job_applications where job_id='${intelligence}'`), []);
+  console.log(`PASS: ${pairs.length}/${pairs.length} semantic labels, scoring, recommendations, privacy and immutable application evidence`);
   console.log("PASS: Listing metadata constraints, legacy defaults, draft ownership and opted-in public logo flag");
   console.log("PASS: Profile-resume consent and scope, legacy application privacy, duplicate prevention and skill equivalents");
   console.log("PASS: Self-enrollment, preserved archives, approval-free jobs, MFA administration, and suspension isolation");

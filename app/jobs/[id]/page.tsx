@@ -4,6 +4,8 @@ import { z } from "zod";
 import { getCurrentAccount } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { CompanyMark } from "@/components/jobs/CompanyMark";
+import { CompatibilityBreakdown } from "@/components/jobs/CompatibilityBreakdown";
+import { getMyCompatibility } from "@/lib/jobs/compatibility";
 import { RecruitmentDescription } from "@/components/jobs/RecruitmentDescription";
 import { PublicJobNavigation } from "@/components/jobs/PublicJobNavigation";
 import { createPublicJobsClient, listingDate } from "@/lib/jobs/search";
@@ -21,6 +23,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   if (!job) notFound();
   const account = await getCurrentAccount();
   const applicant = account.status === "active" && account.role === "applicant";
+  const { scores, unavailable } = await getMyCompatibility([id]);
   const existing = applicant ? await client.from("job_applications").select("job_id").eq("job_id", id)
     .eq("applicant_id", account.user.id).maybeSingle() : null;
   const stored = applicant && !existing?.data
@@ -47,6 +50,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         </div>
         {job.salary_label && <p className="font-semibold">{job.salary_label}</p>}
         <RecruitmentDescription job={job} />
+        {scores[id] && <CompatibilityBreakdown value={scores[id]} />}
+        {unavailable && <p className="muted text-sm" role="status">Compatibility preview is temporarily unavailable.</p>}
         <h2 className="font-semibold">Required skills</h2>
         <ul className="flex flex-wrap gap-2">{(job.required_skills as string[]).map((skill) =>
           <li key={skill} className="max-w-full rounded-lg bg-blue-50 px-2 py-1">{skill}</li>)}</ul>
@@ -59,7 +64,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             </label>
             <label className="flex min-h-11 items-start gap-2">
               <input type="checkbox" name="share_qualifications" className="mt-1 shrink-0" />
-              <span>Also share my professional headline, saved skills, education, and work experience with {job.company_name} for this application (optional).</span>
+              <span>Also share my professional headline, saved skills, education, work experience, and compatibility breakdown with {job.company_name} for this application (optional).</span>
             </label>
           </JobAction> : applicant ? <Link className="button primary" href="/applicant/profile#resume">Add a profile resume to apply</Link> :
             account.status !== "active" && <Link className="button primary" href="/login">Sign in to apply</Link>}

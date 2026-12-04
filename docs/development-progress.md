@@ -72,3 +72,14 @@ Local `main` and its tracked GitHub branch started at `50102e1` with a clean pri
 - Extend the existing Applicant review screen to extract education and work experience from fictional resumes, then let the Applicant approve the structured entries.
 - Evaluate semantic skill matching against labeled fictional examples. Surface per-requirement evidence, a versioned score explanation, and shortlist suggestions for human review. Continue enforcing application-scoped sharing.
 - Verify the approved migration set and run a hosted Applicant, Employer, and MFA Admin smoke test before promotion.
+
+## Phase 3 · AI recruitment intelligence
+
+- Applicant resume analysis now validates the private PDF by content, handles the authorized Storage fallback, and lets Applicants review, edit, save, or dismiss extracted skills, education and work experience. Supporting excerpts and feedback stay private.
+- Job discovery and detail pages show private Applicant compatibility. Employer candidate and shortlist views display versioned qualification evidence, ranking and recommendations where an Applicant opted in. Shortlist and decline actions require a confirmation dialog.
+- The forward migration is `20261204000200_recruitment_intelligence.sql`. It preserves legacy applications and adds a transactional score snapshot and ranking index. The release requires the previous pending migrations in order. Hosted behaviors still need an approved release and smoke test.
+- Both labeled fictional PDFs passed live Gemini extraction after the schema and ambiguous-date handling were tightened. All 22 labeled semantic pairs passed local database evaluation. Database regressions verified score reproducibility, tie order, recommendations, opt-in sharing, role isolation, and protection against overwriting stored scores.
+- ESLint, TypeScript, and the production build passed. The local Auth and Employer browser integration passed, including application-scoped score display, confirmed shortlisting and private resume access. The build kept the synthetic Gemini key out of browser assets.
+- All 517 viewport checks passed across 47 page states and 11 widths, with focused accessibility checks. The browser verified recovery from an unreadable PDF, a rejected session download with an authorized binary Storage fallback, provider rate limiting, and invalid structured output.
+- The linked Supabase dry run listed four pending migrations. The credential scan found no configured server secrets in staged files. Production data, billing, and deployment remained unchanged.
+- See [AI recruitment intelligence](./ai-recruitment.md) for the objective matrix, extraction schema, evaluation fixtures, scoring rules, and limitations.

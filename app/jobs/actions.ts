@@ -62,7 +62,7 @@ export async function applyForJob(id: string, employer: string, _: ProfileFormSt
     return { error: "Confirm what you want to share before applying." };
   }
   const client = await createClient();
-  const { error } = await client.rpc("submit_recruitment_application", {
+  const { error } = await client.rpc("submit_scored_application", {
     target: id, employer, share_resume: true, share_qualifications: data.get("share_qualifications") === "on",
   });
   if (error?.code === "23505") return { error: "You already applied for this job." };
@@ -84,10 +84,11 @@ export async function closeJob(id: string): Promise<ProfileFormState> {
   return { saved: true };
 }
 
-export async function reviewApplication(job: string, applicant: string, _: ProfileFormState, data: FormData): Promise<ProfileFormState> {
+export async function reviewApplication(job: string, applicant: string, selectedStatus: string, _: ProfileFormState, data: FormData): Promise<ProfileFormState> {
   await requireRole("employer");
-  const status = z.enum(["submitted", "shortlisted", "declined"]).safeParse(data.get("status"));
+  const status = z.enum(["submitted", "shortlisted", "declined"]).safeParse(selectedStatus);
   if (!status.success || !z.uuid().safeParse(job).success || !z.uuid().safeParse(applicant).success) return { error: "Choose a valid status." };
+  if (data.get("confirm") !== "on") return { error: "Confirm the candidate status change before continuing." };
   const client = await createClient();
   const { data: changed, error } = await client.from("job_applications").update({ status: status.data })
     .eq("job_id", job).eq("applicant_id", applicant).select("job_id").maybeSingle();

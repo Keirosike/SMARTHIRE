@@ -2,7 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { reviewApplication } from "@/app/jobs/actions";
-import { JobAction } from "@/components/jobs/JobAction";
+import { ConfirmedAction } from "@/components/shared/ConfirmedAction";
+import { CompatibilityBreakdown } from "@/components/jobs/CompatibilityBreakdown";
+import type { Compatibility } from "@/lib/jobs/compatibility";
 import { ApplicationStatus, controlClass, PageHeading, Panel, Pagination, ResultState } from "@/components/shared/Workspace";
 import { WorkspaceFilters } from "@/components/shared/WorkspaceFilters";
 import { applicationStatuses, employerWorkspace } from "@/lib/employer/recruitment";
@@ -16,7 +18,7 @@ type Qualifications = {
 type Application = {
   job_id: string; applicant_id: string; applicant_name: string; job_title: string; contact_email: string; share_profile_resume: boolean;
   matched_skills: string[]; required_skill_count: number; status: string; submitted_at: string;
-  shared_qualifications: Qualifications | null; jobs: { required_skills: string[] };
+  shared_qualifications: Qualifications | null; compatibility: Compatibility | null; jobs: { required_skills: string[] };
 };
 
 export async function CandidateWorkspace({ jobId, shortlist = false, params }: {
@@ -43,19 +45,19 @@ export async function CandidateWorkspace({ jobId, shortlist = false, params }: {
   if (jobId && !selected) notFound();
   const href = jobId ? "/employer/jobs/" + jobId + "/candidates" : shortlist ? "/employer/shortlisted" : "/employer/candidates";
   let query = client.from("job_applications").select(
-    "job_id,applicant_id,applicant_name,job_title,contact_email,share_profile_resume,matched_skills,required_skill_count,status,submitted_at,shared_qualifications,jobs!inner(company_id,required_skills)",
+    "job_id,applicant_id,applicant_name,job_title,contact_email,share_profile_resume,matched_skills,required_skill_count,status,submitted_at,shared_qualifications,compatibility,jobs!inner(company_id,required_skills)",
     { count: "exact" },
   ).eq("jobs.company_id", company.id);
   if (selected) query = query.eq("job_id", selected.id);
   if (status) query = query.eq("status", status);
   if (q) query = query.or(["applicant_name", "job_title"].map((field) => field + ".ilike." + patternParam(q)).join(","));
-  if (selected) query = query.order("matched_skill_count", { ascending: false });
+  if (selected) query = query.order("compatibility_score", { ascending: false, nullsFirst: false });
   const offset = (page - 1) * 15;
   const { data, error: applicationsError, count } = await query.order("submitted_at", { ascending: !!selected })
     .order("job_id").order("applicant_id").range(offset, offset + 15).returns<Application[]>();
   const heading = jobId && selected ? "Candidates for " + selected.title : title;
   return <>
-    <PageHeading title={heading} description={selected ? selected.location + " · Ranked by required skills matched at application time."
+    <PageHeading title={heading} description={selected ? selected.location + " · Ranked by shared compatibility at submission. Applications without a shared score follow."
       : "Review applications across your company’s listings."}
       actions={<Link className="button outline" href="/employer/jobs">Manage jobs</Link>} />
     <WorkspaceFilters href={href} q={q} status={status} options={shortlist ? [] : applicationStatuses} label="Filter candidates"
@@ -86,11 +88,12 @@ function Candidate({ row }: { row: Application }) {
       </div>
       <ApplicationStatus status={row.status} />
     </div>
-    <div className="space-y-1 rounded-md bg-slate-50 p-3 text-sm">
+    {row.compatibility ? <CompatibilityBreakdown value={row.compatibility} employer /> : <div className="space-y-1 rounded-md bg-slate-50 p-3 text-sm">
       <p className="font-semibold">Skill match: {row.matched_skills.length} of {row.required_skill_count}</p>
       {row.matched_skills.length > 0 && <p>Matched: {row.matched_skills.join(", ")}</p>}
       {unmatched.length > 0 && <p>Not matched: {unmatched.join(", ")}</p>}
-    </div>
+      <p className="muted">This application has no shared compatibility score.</p>
+    </div>}
     <details className="space-y-3">
       <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-blue-800">Candidate details</summary>
       <a className="text-sm text-blue-800 underline" href={"mailto:" + row.contact_email}>{row.contact_email}</a>
@@ -104,12 +107,12 @@ function Candidate({ row }: { row: Application }) {
     </details>
     {row.share_profile_resume && <a className="button outline" href={"/employer/jobs/" + row.job_id + "/resumes/" + row.applicant_id}
       target="_blank" rel="noopener noreferrer">View shared profile resume</a>}
-    <JobAction key={row.status} action={reviewApplication.bind(null, row.job_id, row.applicant_id)} label="Save status" success="Status saved.">
-      <label className="grid max-w-xs gap-1 text-sm font-semibold">Application status
-        <select name="status" defaultValue={row.status} className={controlClass}>
-          {applicationStatuses.map(([value, title]) => <option key={value} value={value}>{title}</option>)}
-        </select>
-      </label>
-    </JobAction>
+    <div className="flex flex-wrap items-start gap-2">
+      {applicationStatuses.filter(([value]) => value !== row.status).map(([value]) => (
+        <ConfirmedAction key={value} action={reviewApplication.bind(null, row.job_id, row.applicant_id, value)}
+          label={value === "shortlisted" ? "Shortlist" : value === "declined" ? "Decline" : "Return to submitted"}
+          description={"Change " + row.applicant_name + "’s application status?"} success="Application status updated." />
+      ))}
+    </div>
   </Panel>;
 }

@@ -34,6 +34,7 @@ const worker = spawn(process.execPath, [require.resolve("next/dist/bin/next"), "
     ...process.env,
     NEXT_PUBLIC_SUPABASE_URL: api,
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_mock",
+    SUPABASE_RESUME_STORAGE_KEY: "sb_secret_mock",
     AUTH_RECOVERY_SECRET: "mock-only-recovery-secret-32-characters",
     GEMINI_API_KEY: "gemini_fixture_key",
     GEMINI_MODEL: "gemini-fixture",
@@ -142,6 +143,11 @@ try {
   const analysisRoute = base + "/applicant/resume/analysis";
   assert.equal((await guest.request.post(analysisRoute, { headers: { origin: base } })).status(), 403);
   assert.equal((await applicant.request.post(analysisRoute, { headers: { origin: base } })).status(), 400);
+  const applicantResume = applicantRecord.user.id + "/resume.pdf";
+  const validResume = mock.resumes.get(applicantResume);
+  mock.resumes.set(applicantResume, Buffer.from("not a PDF"));
+  assert.equal((await applicant.request.post(analysisRoute, { headers: { origin: base, "X-Resume-Analysis-Consent": "1" } })).status(), 422);
+  mock.resumes.set(applicantResume, validResume);
   const employerRecord = mock.accounts.get(emailFor("employer"));
   employerRecord.company = { id: randomUUID(), owner_profile_id: employerRecord.user.id, name: "Sample Company",
     industry: "Professional services", description: "A local employer.", company_size: "1–10", company_type: "Sole proprietorship",
@@ -257,10 +263,19 @@ try {
     }
     if (name === "applicant-experience") await page.locator("#experience summary").filter({ hasText: "Add experience" }).click();
     if (name === "applicant-resume") {
+      applicantRecord.resumeDownloadDenied = true;
       await page.getByText("Get AI resume feedback", { exact: true }).click();
       await page.getByRole("checkbox", { name: /send it to Google Gemini/ }).check();
       await page.getByRole("button", { name: "Analyze resume" }).click();
+      await page.getByRole("alert").filter({ hasText: "rate limit" }).waitFor();
+      await page.getByRole("button", { name: "Analyze resume" }).click();
+      await page.getByRole("alert").filter({ hasText: "invalid analysis" }).waitFor();
+      await page.getByRole("button", { name: "Analyze resume" }).click();
       await page.getByText(/Describe your workshop responsibilities/).waitFor();
+      applicantRecord.resumeDownloadDenied = false;
+      await page.getByText("Fictional Technical School", { exact: true }).click();
+      assert.equal(await page.getByLabel("Start date", { exact: true }).filter({ visible: true }).inputValue(), "");
+      await page.getByText("Workshop assistant", { exact: true }).click();
     }
     if (name === "mfa-setup") await page.getByRole("button", { name: "Set up an authenticator" }).click();
     await page.evaluate(() => document.fonts.ready);
@@ -342,10 +357,15 @@ try {
       await page.locator("#resume").getByRole("button", { name: "Add selected skills" }).click();
       await extracted.waitFor({ state: "detached" });
       assert.equal(applicantRecord.entries.skills.some(({ name }) => name === "Communication"), true);
+      assert.equal(applicantRecord.entries.experience.length, 0);
+      await page.getByRole("button", { name: "Approve and save experience" }).click();
+      await page.getByText("Saved.", { exact: true }).waitFor();
+      assert.equal(applicantRecord.entries.experience[0].job_title, "Workshop assistant");
     }
     console.log(`PASS: ${name} at all ${widths.length} widths`);
   }
   await open(applicant, "/jobs/" + sampleJob.id, sampleJob.title);
+  await applicant.getByText("50% compatibility", { exact: true }).waitFor();
   await applicant.getByRole("checkbox", { name: /Share my current profile resume/ }).check();
   await applicant.getByRole("button", { name: "Apply now" }).click();
   await applicant.getByRole("link", { name: "View application status" }).waitFor();
