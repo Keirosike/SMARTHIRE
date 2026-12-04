@@ -18,7 +18,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   ]);
   const notice = status ? notices.get(status) : null;
   return (
-    <AuthPanel signIn title="Sign in" description="Access your SmartHire account with email or Google.">
+    <AuthPanel signIn="applicant" title="Sign in" description="Access your SmartHire account with email or Google.">
       {notice && <p className="auth-notice" role="status">{notice}</p>}
       <AuthForm mode="login" action={login} />
       <div className="mt-2 flex justify-end">

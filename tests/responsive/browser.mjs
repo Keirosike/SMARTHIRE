@@ -269,6 +269,14 @@ try {
   for (const [page, path, heading, name, shots] of screens) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, path, heading);
+    if (name === "login" || name === "employer-sign-in") {
+      const links = page.getByRole("navigation", { name: "Account navigation" }).getByRole("link");
+      const applicantSignIn = name === "login";
+      assert.deepEqual(await links.allTextContents(), [
+        "Find jobs", applicantSignIn ? "Sign in as an employer" : "Sign in as an applicant",
+      ]);
+      assert.equal(await links.last().getAttribute("href"), applicantSignIn ? "/employer-registration?mode=sign-in" : "/login");
+    }
     if (name === "jobs") {
       const loadingPage = await newPage();
       const gate = Promise.withResolvers();

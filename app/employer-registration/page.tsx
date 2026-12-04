@@ -14,7 +14,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
     const signingIn = mode === "sign-in";
     const googleError = status === "google-error" || status === "google-cancelled";
     return (
-      <AuthPanel title={signingIn ? "Sign in for Employer access" : "Employer registration"}
+      <AuthPanel signIn={signingIn ? "employer" : undefined} title={signingIn ? "Sign in for Employer access" : "Employer registration"}
         description="Verify your email and complete your company profile to start hiring.">
         {googleError && <p role="status" className="auth-notice">Google sign-in did not complete. Try again or sign in with email.</p>}
         <GoogleSignIn employer />
