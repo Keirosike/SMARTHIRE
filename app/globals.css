@@ -187,19 +187,6 @@ h2 + p { margin-top: 14px; }
 .auth-panel .button { min-height: 44px; }
 .sign-in-shell .auth-provider { margin-top: 12px; }
 .auth-page { padding: clamp(20px, 5vh, 48px) 16px; }
-.auth-account-layout {
-  display: grid;
-  align-items: start;
-  gap: 16px;
-  margin-inline: auto;
-  max-width: 760px;
-}
-.auth-account-nav { width: min(100%, 480px); margin-inline: auto; }
-@media (min-width: 768px) {
-  .auth-account-layout { grid-template-columns: 13rem minmax(0, 1fr); }
-  .auth-account-layout .auth-panel { grid-column: 2; grid-row: 1; }
-  .auth-account-nav { grid-column: 1; grid-row: 1; }
-}
 .auth-panel {
   width: min(100%, 480px);
   margin-inline: auto;
