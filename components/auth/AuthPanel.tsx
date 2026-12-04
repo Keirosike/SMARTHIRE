@@ -10,7 +10,7 @@ const accountLinks = [
 
 export function AuthPanel({ title, description, children, signIn = false, accountPage }: {
   title: string; description: string; children: ReactNode; signIn?: boolean;
-  accountPage?: "/signup" | "/employer-registration";
+  accountPage?: "/employer-registration";
 }) {
   return <div className={signIn ? "auth-shell sign-in-shell min-h-svh" : "auth-shell min-h-svh"}>
     <header className="border-b border-slate-200 bg-white">

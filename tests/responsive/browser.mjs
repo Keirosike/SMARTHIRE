@@ -298,11 +298,11 @@ try {
       const company = page.locator("main .workspace-hero p");
       assert.equal(await company.evaluate((element) => getComputedStyle(element).color), "rgb(255, 255, 255)");
     }
-    if (["signup", "employer-registration"].includes(name)) {
+    if (name === "employer-registration") {
       const current = page.getByRole("navigation", { name: "SmartHire account options" }).locator('a[aria-current="page"]');
       assert.equal(await current.getAttribute("href"), path);
     }
-    if (["login", "employer-sign-in"].includes(name)) {
+    if (["login", "signup", "employer-sign-in"].includes(name)) {
       assert.equal(await page.getByRole("navigation", { name: "SmartHire account options" }).count(), 0);
     }
     if (["applicant-home", "applicant-personal", "employer-overview", "admin"].includes(name)) {

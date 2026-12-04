@@ -22,7 +22,7 @@ Employer candidate and shortlist pages share a split review layout. On mobile, t
 
 The Employer and Admin workspaces use the shared gray canvas, centered desktop shortcuts, account control, and responsive card grid. Employer cards show real listing status and application counts. Admin management cards retain existing search, status, pagination, MFA, and action confirmations. The redesign adds no database fields or public private-file URLs.
 
-White navigation cards distinguish the workspace rail from the gray page background. Applicant, Employer, and Admin share the same rail treatment with active-state highlights. Registration uses a matching navigation card beside the form on desktop and below it on phones. Sign-in uses a centered form.
+White navigation cards distinguish the workspace rail from the gray page background. Applicant, Employer, and Admin share the same rail treatment with active-state highlights. Employer registration uses a matching navigation card beside the form on desktop and below it on phones. Applicant signup and sign-in use centered forms.
 
 Job details, application tracking, profile setup, résumé analysis, company onboarding, job editing, candidate review, Admin management, account settings, and the not-found screen use the shared blue page banner. Authentication screens use a compact version within the form card. The home page keeps its photo hero.
 
