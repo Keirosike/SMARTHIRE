@@ -19,7 +19,10 @@ const axe = process.env.SMARTHIRE_TEST_AXE === "1" ? require(require.resolve("ax
 })) : null;
 const widths = [320, 360, 375, 390, 412, 430, 768, 1024, 1280, 1440, 1920];
 const screenshots = mkdtempSync(join(tmpdir(), "smarthire-responsive-"));
-const mock = createAuthMock();
+let pendingJobResponse;
+const mock = createAuthMock({
+  beforeRequest: (url) => url.pathname === "/rest/v1/jobs" ? pendingJobResponse : undefined,
+});
 mock.server.listen(0, "127.0.0.1");
 await once(mock.server, "listening");
 const api = `http://127.0.0.1:${mock.server.address().port}`;
@@ -206,11 +209,12 @@ try {
 
   const screens = [
     [guest, "/", "Find your next job in the Philippines", "landing", [375, 1440]],
+    [guest, "/missing-page", "This page could not be found.", "not-found", [390, 1440]],
     [guest, "/jobs", "Find jobs", "jobs", [390, 1440]],
     [guest, "/jobs?selected=" + sampleJob.id, "Find jobs", "selected-job", [390, 1440]],
     [guest, "/jobs/" + sampleJob.id, sampleJob.title, "job-detail", [320, 1440]],
     [applicant, "/jobs/" + sampleJob.id, sampleJob.title, "job-application", [320]],
-    [guest, "/login", "Sign in", "login", [390]],
+    [guest, "/login", "Sign in", "login", [390, 1440]],
     [guest, "/login", "Sign in", "login-invalid-password", []],
     [guest, "/login?status=google-error", "Sign in", "login-notice", []],
     [guest, "/signup", "Create an applicant account", "signup", [390, 1440]],
@@ -265,6 +269,61 @@ try {
   for (const [page, path, heading, name, shots] of screens) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, path, heading);
+    if (name === "jobs") {
+      const loadingPage = await newPage();
+      const gate = Promise.withResolvers();
+      pendingJobResponse = gate.promise;
+      try {
+        await loadingPage.goto(base + "/jobs", { waitUntil: "commit" });
+        const skeleton = loadingPage.locator("[data-page-skeleton]");
+        await skeleton.locator(".skeleton-shape").first().waitFor();
+        await skeleton.getByRole("status").waitFor({ state: "attached" });
+        assert.equal(await skeleton.getByRole("status").getAttribute("class"), "sr-only");
+        assert.equal(await skeleton.locator(".skeleton-shape").first().evaluate((el) => getComputedStyle(el).animationName), "none");
+        for (const width of widths) {
+          await loadingPage.setViewportSize({ width, height: 850 });
+          await checkLayout(loadingPage, `job skeleton at ${width}px`);
+        }
+        gate.resolve();
+        await loadingPage.getByRole("heading", { name: "Find jobs" }).waitFor();
+        await skeleton.waitFor({ state: "detached" });
+      } finally {
+        gate.resolve();
+        pendingJobResponse = undefined;
+        await loadingPage.context().close();
+      }
+    }
+    if (name !== "landing") assert.ok(await page.locator("main .workspace-hero").count(), `${name} uses the shared page banner`);
+    if (name === "job-detail") {
+      const company = page.locator("main .workspace-hero p");
+      assert.equal(await company.evaluate((element) => getComputedStyle(element).color), "rgb(255, 255, 255)");
+    }
+    if (["signup", "employer-registration"].includes(name)) {
+      const current = page.getByRole("navigation", { name: "SmartHire account options" }).locator('a[aria-current="page"]');
+      assert.equal(await current.getAttribute("href"), path);
+    }
+    if (["login", "employer-sign-in"].includes(name)) {
+      assert.equal(await page.getByRole("navigation", { name: "SmartHire account options" }).count(), 0);
+    }
+    if (["applicant-home", "applicant-personal", "employer-overview", "admin"].includes(name)) {
+      await page.locator("aside.navigation-card").first().waitFor();
+      assert.equal(await page.locator("aside.navigation-card").first().evaluate((element) => getComputedStyle(element).backgroundColor), "rgb(255, 255, 255)");
+    }
+    assert.match(await page.locator("body").evaluate((element) => getComputedStyle(element).fontFamily), /Plus Jakarta Sans Variable/);
+    if (name === "employer-overview") {
+      await open(page, "/jobs", "Find jobs");
+      await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Dashboard", exact: true }).click();
+      await page.waitForURL((url) => url.pathname === "/employer");
+      await page.getByRole("navigation", { name: "Employer workspace shortcuts" }).getByRole("link", { name: "Dashboard", exact: true }).click();
+      await page.waitForURL((url) => url.pathname === "/employer");
+      await page.getByRole("heading", { name: "Employer Dashboard", exact: true }).waitFor();
+    }
+    const canvas = { login: ".auth-shell", jobs: "main", "applicant-home": ".role-workspace",
+      "employer-overview": ".role-workspace", admin: ".role-workspace" }[name];
+    if (canvas) {
+      assert.equal(await page.locator(canvas).evaluate((element) => getComputedStyle(element).backgroundColor),
+        "rgb(243, 244, 246)", `${name} uses the shared gray canvas`);
+    }
     if (name === "landing") await page.waitForFunction(() => document.querySelector("#home img.hero-image")?.naturalWidth > 0);
     if (name === "applicant-personal") await page.getByText("Edit personal information", { exact: true }).click();
     if (name === "applicant-education") await page.locator("#education summary").filter({ hasText: "Add education" }).click();
@@ -345,10 +404,16 @@ try {
       assert.equal(await input.inputValue(), "");
     }
     await page.evaluate(() => document.fonts.ready);
+    if (name === "landing") {
+      assert.match(await page.locator("#hero-title").evaluate((element) => getComputedStyle(element).fontFamily),
+        /^"Plus Jakarta Sans Variable"/);
+      assert.equal(await page.evaluate(() => Array.from(document.fonts).some((font) =>
+        font.family.includes("Plus Jakarta Sans Variable") && font.status === "loaded")), true);
+    }
     for (const width of widths) {
       await page.setViewportSize({ width, height: 850 });
       await checkLayout(page, `${name} at ${width}px`);
-      if (["applicant-home", "employer-overview", "admin", "admin-users"].includes(name)) {
+      if (["employer-overview", "admin", "admin-users"].includes(name)) {
         const columns = await page.locator(".role-grid").first()
           .evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length);
         assert.equal(columns, width >= 1280 ? 3 : width >= 640 ? 2 : 1, `${name} card columns at ${width}px`);

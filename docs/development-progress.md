@@ -2,7 +2,7 @@
 
 ## Professional interface redesign
 
-The shared theme now uses Segoe UI, a warm-gray workspace canvas, and accessible SmartHire blue controls. Job discovery and Employer candidate review use URL-based selection with desktop split views. Applicant home and profile have a professional identity header and dedicated tools. The existing recruitment and AI authorization boundaries remain in place. See [the interface redesign guide](ui-redesign.md).
+The shared theme uses Plus Jakarta Sans, a neutral gray canvas, white cards, and consistent SmartHire blue controls. Job discovery and Employer candidate review use URL-based selection with desktop split views. Applicant home and profile have a professional identity header and dedicated tools. The existing recruitment and AI authorization boundaries remain in place. See [the interface redesign guide](ui-redesign.md).
 
 ## Phase 1 · Public website and Applicant workspace
 

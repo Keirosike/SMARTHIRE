@@ -1,6 +1,6 @@
 # SmartHire responsive design
 
-Use the Segoe UI system stack and shared SmartHire color tokens. Start at 320 px with one-column forms and flexible containers. Add columns only when labels, values, focus outlines, and action buttons still fit. Shared upload controls keep the file chooser within its card. Dashboard disclosure panels provide collapsible navigation or checklists on smaller screens and remain visible in the desktop sidebar.
+Use the Plus Jakarta Sans stack and shared SmartHire color tokens. Start at 320 px with one-column forms and flexible containers. Add columns only when labels, values, focus outlines, and action buttons still fit. Shared upload controls keep the file chooser within its card. Dashboard disclosure panels provide collapsible navigation or checklists on smaller screens and remain visible in the desktop sidebar.
 
 Keep touch targets at least 44 px where practical. Keep forms in the page’s scroll flow so focused inputs and submit buttons can be brought into view when the viewport shrinks. Provide visible keyboard focus, labelled controls, and keyboard-operable disclosures. Display long records as stacked cards or constrain overflow to a labelled, keyboard-reachable table region. Preserve text wrapping rather than hiding layout overflow.
 

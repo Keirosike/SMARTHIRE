@@ -10,8 +10,13 @@ export function WorkspaceNavigation({ title, links, horizontal = false }: { titl
   const pathname = usePathname();
   const active = links.find((link) => link.href === pathname) ?? links.find(({ match }) => match && pathname.startsWith(match));
   if (horizontal) return <nav aria-label={title + " shortcuts"} className="hidden items-center gap-6 lg:flex">
-    {links.map((item) => <Link key={item.href} href={item.href} aria-current={item === active ? "page" : undefined}
-      className="flex min-h-11 items-center border-b-2 border-transparent px-1 text-sm text-hire-ink hover:text-hire aria-[current=page]:border-hire aria-[current=page]:font-semibold aria-[current=page]:text-hire">{item.label}</Link>)}
+    {links.map((item) => {
+      const className = "flex min-h-11 items-center border-b-2 border-transparent px-1 text-sm text-hire-ink hover:text-hire aria-[current=page]:border-hire aria-[current=page]:font-semibold aria-[current=page]:text-hire";
+      const current = item === active ? "page" : undefined;
+      return item.label === "Dashboard" ?
+        <a key={item.href} href="/dashboard" aria-current={current} className={className}>{item.label}</a> :
+        <Link key={item.href} href={item.href} aria-current={current} className={className}>{item.label}</Link>;
+    })}
   </nav>;
   return <>
     <p className="mb-3 hidden px-2 text-sm font-bold text-slate-700 lg:block">{title}</p>

@@ -8,7 +8,7 @@ import { Logo } from "./Logo";
 
 const links = [["Home", "/"], ["Find Jobs", "/jobs"], ["For Employers", "/employer-registration"], ["How It Works", "/#process"]];
 
-export function Navbar({ dashboard }: { dashboard?: string }) {
+export function Navbar({ signedIn = false }: { signedIn?: boolean }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
 
@@ -27,7 +27,7 @@ export function Navbar({ dashboard }: { dashboard?: string }) {
             aria-current={pathname === href || (href === "/jobs" && pathname.startsWith("/jobs/")) ? "page" : undefined}>{label}</Link>)}
         </div>
         <div className="actions">
-          {dashboard ? <Link className="button primary" href={dashboard} onClick={() => setOpen(false)}>Dashboard</Link> : <><Link className="button outline" href="/login" onClick={() => setOpen(false)}>Sign In</Link>
+          {signedIn ? <a className="button primary" href="/dashboard">Dashboard</a> : <><Link className="button outline" href="/login" onClick={() => setOpen(false)}>Sign In</Link>
           <Link className="button primary" href="/signup" onClick={() => setOpen(false)}>Join Now</Link></>}
         </div>
       </nav>

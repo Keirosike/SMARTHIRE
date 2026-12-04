@@ -8,7 +8,7 @@ import { redirectActiveAccount } from "@/lib/auth/session";
 export default async function Page() {
   await redirectActiveAccount();
   return (
-    <AuthPanel title="Create an applicant account" description="Find and apply for jobs on SmartHire.">
+    <AuthPanel accountPage="/signup" title="Create an applicant account" description="Find and apply for jobs on SmartHire.">
       <GoogleSignIn />
       <AuthForm mode="signup" action={register} />
       <div className="auth-links"><Link href="/login">Already have an account? Sign in</Link></div>

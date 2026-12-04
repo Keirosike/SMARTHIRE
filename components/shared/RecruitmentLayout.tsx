@@ -25,7 +25,7 @@ export function RecruitmentLayout({ title, links, children }: { title: string; l
       </div>
     </header>
     <div className={"wrap grid items-start gap-5 py-5 lg:gap-7 lg:py-8 " + (links ? "lg:grid-cols-[12rem_minmax(0,1fr)]" : "")}>
-      {links && <aside className="min-w-0 lg:sticky lg:top-24">
+      {links && <aside className="navigation-card lg:sticky lg:top-24">
         <WorkspaceNavigation title={title} links={links} />
       </aside>}
       <main id="workspace-content" tabIndex={-1} className="min-w-0 space-y-4">{children}</main>

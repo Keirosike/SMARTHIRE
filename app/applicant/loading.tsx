@@ -1,2 +1,5 @@
 import { WorkspaceSkeleton } from "@/components/shared/Workspace";
-export default WorkspaceSkeleton;
+
+export default function Loading() {
+  return <WorkspaceSkeleton embedded />;
+}

@@ -21,7 +21,7 @@ function sliceRange(url, rows) {
   return url.searchParams.has("limit") ? rows.slice(offset, offset + Number(url.searchParams.get("limit"))) : rows.slice(offset);
 }
 
-export function createAuthMock() {
+export function createAuthMock({ beforeRequest } = {}) {
   const accounts = new Map();
   const sessions = new Map();
   const emailLinks = new Map();
@@ -99,6 +99,7 @@ export function createAuthMock() {
     };
     const fail = (code, status = 400) => respond({ code, message: code }, status);
     calls.push({ path: url.pathname, method: req.method, body });
+    if (beforeRequest) await beforeRequest(url);
 
     const isApplicant = current?.profile?.role === "applicant"
       && current.profile.account_status === "active" && current.user.email_confirmed_at;

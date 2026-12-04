@@ -6,6 +6,7 @@ import { companyLogoBucket, companyLogoFilename, getEmployerCompany } from "@/li
 import { ProfileForm, type ProfileField } from "@/components/applicant/ProfileForm";
 import { CompanyLogo } from "@/components/employer/CompanyLogo";
 import { DashboardDisclosure } from "@/components/shared/DashboardDisclosure";
+import { PageHeading } from "@/components/shared/Workspace";
 import { saveCompanyStep } from "../../actions";
 
 const fields: Record<keyof typeof schemas, ProfileField[]> = {
@@ -66,11 +67,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   return (
     <div>
       <div className="space-y-5">
-        <header className="rounded-2xl border border-blue-100 bg-blue-50 p-5 sm:p-8">
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Company setup</h1>
-          <p className="muted mt-1">Complete your company profile to start hiring.</p>
-          {company && canEdit && <Link className="button outline mt-3" href="/employer/jobs">Manage jobs</Link>}
-        </header>
+        <PageHeading title="Company setup" description="Complete your company profile to start hiring."
+          actions={company && canEdit && <Link className="button inverse" href="/employer/jobs">Manage jobs</Link>} />
         {error || details?.error || representative?.error ? (
           <p className="card" role="alert">Your company onboarding details could not be loaded. Refresh to try again.</p>
         ) : !canEdit ? (

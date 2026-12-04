@@ -40,11 +40,11 @@ export async function JobDetails({ id, preview }: { id: string; preview?: { scor
 
   return (
     <article className="card space-y-4 break-words">
-      <div className="flex items-start gap-3">
+      <div className="workspace-hero flex items-start gap-3">
         <CompanyMark jobId={id} showLogo={job.show_company_logo} />
         <div>
           {preview ? <h2 className="text-2xl font-semibold">{job.title}</h2> : <h1 className="text-2xl font-semibold">{job.title}</h1>}
-          <p className="muted">{job.company_name} · {job.location}</p>
+          <p className="text-white">{job.company_name} · {job.location}</p>
         </div>
       </div>
       <div className="muted flex flex-wrap gap-3 text-sm">

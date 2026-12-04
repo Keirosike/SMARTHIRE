@@ -26,35 +26,15 @@ export default async function Page() {
 
   return <main className="wrap !max-w-[1200px] py-7">
     <LegacyProfileLink />
-    <PageHeading title="Applicant dashboard" description="Manage your profile, find opportunities, and track applications."
-      actions={<Link className="button primary" href="/jobs">Find jobs</Link>} />
-    <Panel className="mb-6"><JobSearch /></Panel>
-    <div className="grid items-start gap-5 lg:grid-cols-[12rem_minmax(0,1fr)] lg:gap-7">
-      <WorkspaceSidebar label="Profile overview">
-        <div className="rounded-lg border border-hire-line bg-white">
-          <ProfileIdentity name={profile.data?.display_name || "My profile"} headline={details.data?.headline} location={details.data?.location} />
-          <div className="space-y-3 px-4 pb-4">
-            {failed || storage.error ? <p role="status" className="muted text-sm">Profile completion is unavailable.</p> :
-              <label className="grid gap-1 text-sm font-semibold">Profile completion · {completion}%
-                <progress className="workspace-progress" max={100} value={completion} />
-              </label>}
-            <Link className="button outline w-full" href="/applicant/profile">Open profile</Link>
-          </div>
-        </div>
-        <Panel className="space-y-3">
-          <h2 className="text-lg font-bold">Resume</h2>
-          <p className="muted text-sm">{storage.error ? "Resume status unavailable" : hasResume ? "PDF saved to your profile" : "No resume uploaded yet"}</p>
-          <div className="grid gap-2">
-            <Link className="button outline" href="/applicant/profile#resume">Manage resume</Link>
-            <Link className="button outline" href="/applicant/resume-analysis">Analyze resume</Link>
-          </div>
-        </Panel>
-      </WorkspaceSidebar>
+    <PageHeading title="Applicant dashboard" description="Search opportunities by title, company, or location.">
+      <Panel className="text-hire-ink"><JobSearch /></Panel>
+    </PageHeading>
+    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_14rem] xl:gap-7">
       <div className="min-w-0 space-y-4">
         <section className="space-y-3" aria-labelledby="recent-opportunities">
           <h2 id="recent-opportunities" className="text-xl font-bold">Recent job opportunities</h2>
           {jobs.error ? <ResultState error>Job opportunities could not be loaded.</ResultState> :
-            jobs.data.length ? <div className="role-grid">{jobs.data.map((job) => <ListingCard key={job.id} job={job} workspace percentage={scores[job.id]?.breakdown.length ? scores[job.id].score : undefined} />)}</div> :
+            jobs.data.length ? <div className="grid gap-3" aria-label="Recent jobs">{jobs.data.map((job) => <ListingCard key={job.id} job={job} workspace percentage={scores[job.id]?.breakdown.length ? scores[job.id].score : undefined} />)}</div> :
               <ResultState>No open listings yet.</ResultState>}
         </section>
         <section aria-labelledby="application-overview">
@@ -76,6 +56,26 @@ export default async function Page() {
           </Panel>
         </section>
       </div>
+      <WorkspaceSidebar label="Profile overview">
+        <div className="rounded-lg border border-hire-line bg-white">
+          <ProfileIdentity name={profile.data?.display_name || "My profile"} headline={details.data?.headline} location={details.data?.location} />
+          <div className="space-y-3 px-4 pb-4">
+            {failed || storage.error ? <p role="status" className="muted text-sm">Profile completion is unavailable.</p> :
+              <label className="grid gap-1 text-sm font-semibold">Profile completion · {completion}%
+                <progress className="workspace-progress" max={100} value={completion} />
+              </label>}
+            <Link className="button outline w-full" href="/applicant/profile">Open profile</Link>
+          </div>
+        </div>
+        <Panel className="space-y-3">
+          <h2 className="text-lg font-bold">Resume</h2>
+          <p className="muted text-sm">{storage.error ? "Resume status unavailable" : hasResume ? "PDF saved to your profile" : "No resume uploaded yet"}</p>
+          <div className="grid gap-2">
+            <Link className="button outline" href="/applicant/profile#resume">Manage resume</Link>
+            <Link className="button outline" href="/applicant/resume-analysis">Analyze resume</Link>
+          </div>
+        </Panel>
+      </WorkspaceSidebar>
     </div>
   </main>;
 }

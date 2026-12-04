@@ -5,7 +5,7 @@ export function WorkspaceFilters({ href, q, status, options, label, extra, hidde
   href: string; q: string; status: string; options: readonly (readonly [string, string])[]; label: string;
   extra?: React.ReactNode; hidden?: Record<string, string>;
 }) {
-  return <Panel className="workspace-filter">
+  return <Panel>
     <form action={href} aria-label={label} className="flex flex-wrap items-end gap-3">
       {hidden && Object.entries(hidden).map(([name, value]) => <input type="hidden" key={name} name={name} value={value} />)}
       <label className="grid min-w-0 flex-[1_1_12rem] gap-1 text-sm font-semibold">Search

@@ -17,7 +17,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   const { client, company, owner, ready, error } = await employerWorkspace();
   return <>
     <PageHeading title="Employer Dashboard" description={company ? "Manage recruitment for " + company.name + "." : "Complete your company profile to start hiring."}
-      actions={<Link className="button primary" href={ready ? "/employer/jobs/new" : "/employer/company"}>{ready ? "Post a job" : "Company profile"}</Link>} />
+      actions={<Link className="button inverse" href={ready ? "/employer/jobs/new" : "/employer/company"}>{ready ? "Post a job" : "Company profile"}</Link>} />
     {error ? <ResultState error>Recruitment information could not be loaded.</ResultState> : owner && company ? (
       <Dashboard client={client} companyId={company.id} ready={ready} />
     ) : <Panel className="space-y-3">

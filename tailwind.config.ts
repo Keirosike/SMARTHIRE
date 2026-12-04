@@ -3,7 +3,7 @@ import type { Config } from "tailwindcss";
 export default {
   content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],
   theme: {
-    fontFamily: { sans: ['"Segoe UI"', "Arial", "Helvetica", "sans-serif"] },
+    fontFamily: { sans: ['"Plus Jakarta Sans Variable"', '"Segoe UI"', "Arial", "sans-serif"] },
     extend: {
       colors: {
         hire: {
