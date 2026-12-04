@@ -39,8 +39,10 @@ export function AdminMfa({ factors }: { factors: Factor[] }) {
 
   async function verify(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const code = new FormData(event.currentTarget).get("code");
-    if (typeof code !== "string" || !/^\d{6}$/.test(code) || !selectedFactor) return;
+    const input = event.currentTarget.elements.namedItem("code");
+    if (!(input instanceof HTMLInputElement) || !/^\d{6}$/.test(input.value) || !selectedFactor) return;
+    const code = input.value;
+    input.value = "";
     setPending(true);
     setError("");
     try {

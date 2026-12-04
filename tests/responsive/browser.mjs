@@ -214,7 +214,9 @@ try {
     [guest, "/login", "Sign in", "login-invalid-password", []],
     [guest, "/login?status=google-error", "Sign in", "login-notice", []],
     [guest, "/signup", "Create an applicant account", "signup", [390, 1440]],
+    [guest, "/signup", "Create an applicant account", "signup-invalid-password", []],
     [guest, "/employer-registration", "Employer registration", "employer-registration", []],
+    [guest, "/employer-registration", "Employer registration", "employer-invalid-password", []],
     [guest, "/employer-registration?mode=sign-in", "Sign in for Employer access", "employer-sign-in", []],
     [guest, "/forgot-password", "Reset your password", "forgot-password", []],
     [guest, "/auth/confirm?type=recovery&token_hash=fixture", "Continue to password reset", "recovery-confirm", []],
@@ -282,6 +284,19 @@ try {
       assert.equal(await page.locator("#email").inputValue(), email);
       assert.equal(await page.locator("#password").inputValue(), "");
     }
+    if (name === "signup-invalid-password" || name === "employer-invalid-password") {
+      const email = emailFor("responsive-registration");
+      await page.locator("#displayName").fill("Sample Person");
+      await page.locator("#email").fill(email);
+      await page.locator("#password").fill("Example-Password1!");
+      await page.locator("#confirmPassword").fill("Different-Password1!");
+      await page.locator("form.auth-form button[type=submit]").click();
+      await page.getByText("The passwords must match", { exact: false }).waitFor();
+      assert.equal(await page.locator("#displayName").inputValue(), "Sample Person");
+      assert.equal(await page.locator("#email").inputValue(), email);
+      assert.equal(await page.locator("#password").inputValue(), "");
+      assert.equal(await page.locator("#confirmPassword").inputValue(), "");
+    }
     if (name === "ranked-candidates") {
       assert.match(await page.getByRole("list", { name: "Candidates" }).getByRole("link").first().textContent(), /Fictional Demo Candidate/);
       await page.getByText("Recommended for review", { exact: true }).waitFor();
@@ -320,6 +335,15 @@ try {
       await page.getByText("Workshop assistant", { exact: true }).click();
     }
     if (name === "mfa-setup") await page.getByRole("button", { name: "Set up an authenticator" }).click();
+    if (name === "otp" || name === "mfa") {
+      const input = page.locator('input[name="code"]');
+      await input.fill("654321");
+      await page.getByRole("button", { name: name === "otp" ? "Verify email" : "Verify code", exact: true }).click();
+      await page.getByRole("alert").filter({
+        hasText: name === "otp" ? "That code is invalid or expired." : "The code could not be verified.",
+      }).waitFor();
+      assert.equal(await input.inputValue(), "");
+    }
     await page.evaluate(() => document.fonts.ready);
     for (const width of widths) {
       await page.setViewportSize({ width, height: 850 });

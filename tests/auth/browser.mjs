@@ -101,6 +101,10 @@ try {
   await fillRegistration("unmatched-password");
   await button("Create applicant account");
   await text("The passwords must match");
+  assert.notEqual(await page.locator("#displayName").inputValue(), "");
+  assert.notEqual(await page.locator("#email").inputValue(), "");
+  assert.equal(await page.locator("#password").inputValue(), "");
+  assert.equal(await page.locator("#confirmPassword").inputValue(), "");
   assert.equal(mock.calls.filter(({ path }) => path === "/auth/v1/signup").length, 0);
 
   await fillRegistration();

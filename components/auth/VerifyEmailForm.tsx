@@ -22,7 +22,11 @@ export function VerifyEmailForm({ resendAt, serverNow }: { resendAt: number; ser
 
   return (
     <>
-      <form className="auth-form" action={verify}>
+      <form className="auth-form" action={(data) => {
+        setCode("");
+        setSelection({ start: 0, end: 0 });
+        verify(data);
+      }}>
         <div className="auth-field">
           <label htmlFor="signup-code">Verification code</label>
           <div className="auth-code-entry">

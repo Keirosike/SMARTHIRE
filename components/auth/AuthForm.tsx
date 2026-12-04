@@ -35,6 +35,7 @@ export function AuthForm({ mode, action, buttonLabel }: {
   const [state, submit, pending] = useActionState(action, {});
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
+  const [displayName, setDisplayName] = useState("");
   const isNewPassword = mode === "signup" || mode === "reset";
 
   if (state.message) return <p className="auth-notice" role="status">{state.message}</p>;
@@ -54,9 +55,12 @@ export function AuthForm({ mode, action, buttonLabel }: {
               <input
                 id={name}
                 name={name}
-                {...(mode === "login" && name === "email" ? {
+                {...(name === "email" ? {
                   value: email,
                   onChange: (event: React.ChangeEvent<HTMLInputElement>) => setEmail(event.target.value),
+                } : name === "displayName" ? {
+                  value: displayName,
+                  onChange: (event: React.ChangeEvent<HTMLInputElement>) => setDisplayName(event.target.value),
                 } : {})}
                 type={name === "email" ? "email" : passwordField && !showPassword ? "password" : "text"}
                 autoComplete={passwordField ? isNewPassword ? "new-password" : "current-password" : name === "email" ? "email" : "nickname"}
