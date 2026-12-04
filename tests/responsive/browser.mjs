@@ -254,6 +254,7 @@ try {
   let checks = 0;
   for (const [page, path, heading, name, shots] of screens) {
     await open(page, path, heading);
+    if (name === "landing") await page.waitForFunction(() => document.querySelector("#home img.hero-image")?.naturalWidth > 0);
     if (name === "applicant-personal") await page.getByText("Edit personal information", { exact: true }).click();
     if (name === "applicant-education") await page.locator("#education summary").filter({ hasText: "Add education" }).click();
     if (name === "applicant-skills") await page.locator("#skills summary").filter({ hasText: "Add skill" }).click();
