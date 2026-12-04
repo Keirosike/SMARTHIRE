@@ -3,6 +3,8 @@ import { authUrl } from "@/lib/auth/config";
 import { getAccount } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { readUpload } from "@/lib/http/read-upload";
+import { checkRequestBudget } from "@/lib/http/request-budget";
+import { measureRequest } from "@/lib/http/request-metrics";
 import { companyLogoBucket, companyLogoFilename, companyLogoPath, getEmployerCompany } from "@/lib/employer/server";
 import { companyLogoServerStorage, logoMaxBytes, logoTypes, normalizeCompanyLogo } from "@/lib/employer/logo";
 
@@ -47,13 +49,15 @@ export async function GET() {
   return new Response(logo, { headers: { ...headers, "Content-Type": "image/webp" } });
 }
 
-export async function POST(request: Request) {
+export const POST = measureRequest("company.logo.upload", async (request) => {
   if (request.headers.get("origin") !== authUrl("/").origin) return failure("Upload origin is not allowed.", 403);
   const session = await companySession(true);
   if (session.error) return session.error;
   const suppliedType = request.headers.get("content-type");
   if (!logoTypes.some((type) => type === suppliedType)) return failure("Choose a PNG, JPEG, or WebP logo.", 415);
   if (Number(request.headers.get("content-length")) > logoMaxBytes) return failure("Choose an image up to 2 MiB.", 413);
+  const budget = await checkRequestBudget(session.client, "logo-upload");
+  if (budget) return budget;
 
   let bytes;
   try {
@@ -76,7 +80,7 @@ export async function POST(request: Request) {
   if (error) return failure("The logo could not be uploaded. Try again.", 502);
   revalidatePath("/employer");
   return Response.json({ saved: true }, { headers });
-}
+});
 
 export async function DELETE(request: Request) {
   if (request.headers.get("origin") !== authUrl("/").origin) return failure("Delete origin is not allowed.", 403);

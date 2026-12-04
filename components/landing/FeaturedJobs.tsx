@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { getOpenJobs } from "@/lib/jobs/search";
+import { getFeaturedJobs } from "@/lib/jobs/featured";
 import { ListingCard } from "@/components/jobs/ListingCard";
 import { ResultState } from "@/components/shared/Workspace";
 
 export async function FeaturedJobs() {
-  const { data, error } = await getOpenJobs({}, 3);
+  const { data, error } = await getFeaturedJobs();
   return <section className="section-tint py-8 sm:py-10" id="jobs" aria-labelledby="recent-listings">
     <div className="wrap max-w-6xl space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">

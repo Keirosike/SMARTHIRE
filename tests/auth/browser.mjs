@@ -80,8 +80,10 @@ try {
   };
   const logOut = async () => {
     const workspaceMenu = page.getByRole("button", { name: "Open workspace menu" });
-    if (await workspaceMenu.isVisible()) await workspaceMenu.click();
     const account = page.getByText("Account", { exact: true });
+    const signOut = page.getByRole("button", { name: "Sign out", exact: true });
+    await workspaceMenu.or(account).or(signOut).filter({ visible: true }).first().waitFor();
+    if (await workspaceMenu.isVisible()) await workspaceMenu.click();
     if (await account.isVisible()) await account.click();
     await button("Sign out");
     await at("/login");

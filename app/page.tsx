@@ -9,6 +9,10 @@ import { EmployersSection, ApplicantsSection } from "@/components/landing/Audien
 import { ResponsibleAI } from "@/components/landing/ResponsibleAI";
 import { FAQSection } from "@/components/landing/FAQSection";
 import { CTASection } from "@/components/landing/CTASection";
+import { publicMetadata } from "@/lib/seo";
+
+export const metadata = publicMetadata("SmartHire Agent | Smarter Hiring. Better Opportunities.",
+  "Find job opportunities in the Philippines and discover SmartHire’s recruitment tools.", "/");
 
 export default function Home() {
   return <>

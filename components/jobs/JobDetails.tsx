@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { z } from "zod";
 import { getCurrentAccount } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { CompanyMark } from "@/components/jobs/CompanyMark";
 import { CompatibilityBreakdown } from "@/components/jobs/CompatibilityBreakdown";
 import { getMyCompatibility, type Compatibility } from "@/lib/jobs/compatibility";
 import { RecruitmentDescription } from "@/components/jobs/RecruitmentDescription";
-import { createPublicJobsClient, listingDate } from "@/lib/jobs/search";
+import { listingDate } from "@/lib/jobs/search";
+import { getPublicJob } from "@/lib/jobs/public-detail";
+import { jobPostingData } from "@/lib/seo";
 import { JobAction } from "@/components/jobs/JobAction";
 import { applyForJob } from "@/app/jobs/actions";
 import { resumeBucket, resumeFilename } from "@/lib/applicant/resume-storage";
@@ -22,9 +23,9 @@ async function getApplicationState(jobId: string, userId: string) {
 }
 
 export async function JobDetails({ id, preview }: { id: string; preview?: { score?: Compatibility; unavailable: boolean } }) {
-  if (!z.uuid().safeParse(id).success) notFound();
-  const { data: job, error } = await createPublicJobsClient().from("jobs").select("title, location, description, company_id, company_name, required_skills, published_at, employment_type, work_arrangement, salary_label, show_company_logo, responsibilities, required_qualifications, preferred_qualifications, education_requirements, experience_requirements, application_deadline")
-    .eq("id", id).is("closed_at", null).not("published_at", "is", null).maybeSingle();
+  const result = await getPublicJob(id);
+  if (!result) notFound();
+  const { data: job, error } = result;
   if (error) return <p className="card" role="alert">The job could not be loaded.</p>;
   if (!job) {
     if (preview) return <p className="card" role="status">This listing is no longer available.</p>;
@@ -37,9 +38,12 @@ export async function JobDetails({ id, preview }: { id: string; preview?: { scor
     applicant ? getApplicationState(id, account.user.id) : null,
   ]);
   const { applied, hasResume, applicationError } = application ?? {};
+  const structured = preview ? null : jobPostingData(job, "/jobs/" + id);
 
   return (
     <article className="card space-y-4 break-words">
+      {structured && <script type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(structured).replace(/</g, "\\u003c") }} />}
       <div className="workspace-hero flex items-start gap-3">
         <CompanyMark jobId={id} showLogo={job.show_company_logo} />
         <div>

@@ -5,6 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import { readOwnedResume } from "@/lib/applicant/resume-storage";
 import { isValidResume, resumeMaxBytes, resumeMimeType } from "@/lib/applicant/resume-validation";
 import { resumeInstructions, resumeResponseSchema, validateResumeAnalysis } from "@/lib/applicant/resume-analysis";
+import { checkRequestBudget } from "@/lib/http/request-budget";
+import { measureRequest } from "@/lib/http/request-metrics";
 
 const headers = { "Cache-Control": "private, no-store" };
 const failure = (error: string, status: number) => Response.json({ error }, { status, headers });
@@ -13,7 +15,7 @@ const output = z.object({ candidates: z.array(z.object({
   content: z.object({ parts: z.array(z.object({ text: z.string().max(24000).optional(), thought: z.boolean().optional() })) }),
 })).min(1) });
 
-export async function POST(request: Request) {
+export const POST = measureRequest("resume.analysis", async (request) => {
   if (request.headers.get("origin") !== authUrl("/").origin) return failure("Request origin is not allowed.", 403);
   const client = await createClient();
   const account = await getAccount(client);
@@ -24,6 +26,8 @@ export async function POST(request: Request) {
   if (!key || !/^gemini-[a-z0-9.-]+$/i.test(model)) return failure("Resume analysis is unavailable.", 503);
 
   try {
+    const budget = await checkRequestBudget(client, "resume-analysis");
+    if (budget) return budget;
     const stored = await readOwnedResume(client, account.user.id);
     if (stored.status === "missing") return failure("Upload a resume PDF first.", 404);
     if (stored.status === "unavailable") return failure("The saved resume is temporarily unavailable.", 503);
@@ -56,4 +60,4 @@ export async function POST(request: Request) {
     if (error instanceof Error && error.name === "TimeoutError") return failure("Resume analysis timed out. Try again.", 504);
     return failure("Resume analysis is temporarily unavailable.", 502);
   }
-}
+});

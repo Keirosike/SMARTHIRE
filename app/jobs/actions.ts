@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth/session";
@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { ProfileFormState } from "@/lib/applicant/profile";
 
 import { employmentTypes, workArrangements } from "@/lib/jobs/metadata";
+import { featuredJobsTag } from "@/lib/jobs/featured";
 
 const listing = z.object({
   responsibilities: z.string().trim().max(4000).optional(),
@@ -51,6 +52,7 @@ export async function publishDraft(id: string): Promise<ProfileFormState> {
   const { error } = await client.rpc("publish_job_draft", { target: id });
   if (error) return { error: error.code === "42501" ? "Complete your company profile before publishing." :
     error.code === "22023" ? "Check that the draft is available and its application deadline has not passed." : "The listing could not be published." };
+  revalidateTag(featuredJobsTag);
   revalidatePath("/jobs");
   revalidatePath("/employer", "layout");
   redirect("/employer/jobs");
@@ -79,6 +81,7 @@ export async function closeJob(id: string): Promise<ProfileFormState> {
   const client = await createClient();
   const { error } = await client.rpc("close_job", { target: id });
   if (error) return { error: "The job could not be closed." };
+  revalidateTag(featuredJobsTag);
   revalidatePath("/jobs");
   revalidatePath("/jobs/" + id);
   revalidatePath("/employer", "layout");

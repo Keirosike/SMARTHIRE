@@ -1,5 +1,7 @@
 # SmartHire Agent
 
+See [Production readiness](PRODUCTION_READINESS.md) for the optimization audit, migration order, and release checklist.
+
 SmartHire Agent is a recruitment MVP built with Next.js App Router, TypeScript, Tailwind CSS, Supabase Auth, PostgreSQL, private Supabase Storage, and Gemini 3.1 Flash-Lite.
 
 | Workspace | Capabilities |

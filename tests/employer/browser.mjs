@@ -210,7 +210,7 @@ export async function runEmployerScenarios({ page, base, mock, open, at, text, b
   assert.deepEqual(await shared.body(), bytes);
   await button("Shortlist");
   await page.getByRole("dialog", { name: "Shortlist?" }).getByRole("button", { name: "Shortlist" }).click();
-  await page.locator("main span").filter({ hasText: /^Shortlisted$/ }).waitFor();
+  await page.getByRole("region", { name: "Candidate review" }).getByText("Shortlisted", { exact: true }).waitFor();
   await open("/employer/shortlisted");
   await text("Fictional Applicant");
   await logOut();

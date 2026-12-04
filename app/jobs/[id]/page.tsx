@@ -1,6 +1,17 @@
 import Link from "next/link";
 import { JobDetails } from "@/components/jobs/JobDetails";
 import { PublicJobNavigation } from "@/components/jobs/PublicJobNavigation";
+import { getPublicJob } from "@/lib/jobs/public-detail";
+import { publicMetadata } from "@/lib/seo";
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const result = await getPublicJob(id);
+  const job = result?.data;
+  if (!job) return { title: "Job unavailable | SmartHire Agent", robots: { index: false } };
+  return publicMetadata(job.title + " at " + job.company_name + " | SmartHire Agent",
+    job.description.replace(/\s+/g, " ").trim().slice(0, 160), "/jobs/" + id);
+}
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

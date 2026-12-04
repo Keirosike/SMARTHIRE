@@ -7,13 +7,16 @@ import { getOpenJobs, jobFilters, type SearchParams } from "@/lib/jobs/search";
 import { getMyCompatibility } from "@/lib/jobs/compatibility";
 import { JobDetails } from "@/components/jobs/JobDetails";
 import { DashboardDisclosure } from "@/components/shared/DashboardDisclosure";
+import { publicMetadata } from "@/lib/seo";
+
+export const metadata = publicMetadata("Find Jobs | SmartHire Agent", "Browse published job opportunities and filter by location, skills, and work arrangement.", "/jobs");
 
 export default async function Page({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const params = await searchParams;
   const filters = jobFilters(params);
   const { data, error, hasNext } = await getOpenJobs(params);
   const { scores, unavailable } = await getMyCompatibility(data.map(({ id }) => id));
-  const href = (page: number) => "/jobs?" + new URLSearchParams({ ...filters, page: String(page) });
+  const href = (page: number) => "/jobs?" + new URLSearchParams({ ...filters, page: String(page), size: String(filters.size) });
   const selected = data.find(({ id }) => id === params.selected) ?? data[0];
   return <>
     <a className="skip" href="#main">Skip to content</a>

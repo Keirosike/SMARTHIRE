@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Search } from "lucide-react";
 import { controlClass } from "@/components/shared/Workspace";
 import { employmentTypes, workArrangements } from "@/lib/jobs/metadata";
-import { jobFilters } from "@/lib/jobs/search";
+import { publicJobPageSizes, type jobFilters } from "@/lib/jobs/search";
 
 export function JobSearch({ filters, formId }: { filters?: ReturnType<typeof jobFilters>; formId?: string }) {
   return <form id={formId} action="/jobs" role="search" aria-label="Search jobs">
@@ -36,6 +36,11 @@ export function JobFilters({ filters, formId }: { filters: ReturnType<typeof job
       <label className="grid min-w-0 gap-1 text-sm font-semibold">Sort by
         <select form={formId} name="sort" defaultValue={filters.sort} className={controlClass}>
           <option value="newest">Newest first</option><option value="oldest">Oldest first</option>
+        </select>
+      </label>
+      <label className="grid min-w-0 gap-1 text-sm font-semibold">Jobs per page
+        <select form={formId} name="size" defaultValue={filters.size} className={controlClass}>
+          {publicJobPageSizes.map((size) => <option key={size}>{size}</option>)}
         </select>
       </label>
       <div className="flex flex-wrap gap-2 sm:col-span-2 xl:col-span-1">

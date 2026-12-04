@@ -160,7 +160,7 @@ try {
     business_email: "manager@example.test", contact_number: "0212345678" };
   const employer = await newPage(employerRecord);
   const sampleJob = { id: randomUUID(), company_id: employerRecord.company.id, company_name: "Sample Company",
-    title: "Fictional Workshop Assistant", location: "Manila", description: "Prepare fictional customer orders.",
+    title: "Fictional Workshop Assistant", location: "Manila, Philippines", description: "Prepare fictional customer orders.",
     required_skills: ["communication", "spreadsheet reporting"], published_at: new Date().toISOString(), closed_at: null,
     employment_type: "Full-time", work_arrangement: "Hybrid", salary_label: "PHP 30,000 per month", show_company_logo: false };
   mock.jobs.push(sampleJob);
@@ -310,6 +310,25 @@ try {
     if (name === "job-detail") {
       const company = page.locator("main .workspace-hero p");
       assert.equal(await company.evaluate((element) => getComputedStyle(element).color), "rgb(255, 255, 255)");
+      const structured = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
+      assert.equal(structured["@type"], "JobPosting");
+      assert.equal(structured.jobLocation.address.addressCountry, "PH");
+      assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), base + "/jobs/" + sampleJob.id);
+    }
+    if (name === "login") {
+      const response = await page.request.get(base + "/login");
+      assert.match(response.headers()["x-robots-tag"] ?? "", /noindex/);
+      assert.equal(response.headers()["x-frame-options"], "DENY");
+    }
+    if (name === "jobs") {
+      const robots = await page.request.get(base + "/robots.txt");
+      assert.equal(robots.ok(), true);
+      assert.ok((await robots.text()).includes("Sitemap: " + base + "/sitemap.xml"));
+      const sitemap = await page.request.get(base + "/sitemap.xml");
+      assert.equal(sitemap.ok(), true);
+      const urls = await sitemap.text();
+      assert.ok(urls.includes(base + "/jobs/" + sampleJob.id));
+      assert.ok(!urls.includes(base + "/jobs/" + sampleDraft.id));
     }
     if (["login", "signup", "employer-registration", "employer-sign-in"].includes(name)) {
       assert.equal(await page.getByRole("navigation", { name: "SmartHire account options" }).count(), 0);
@@ -569,9 +588,12 @@ try {
   await titles.filter({ hasText: /^Fictional archive role 13$/ }).waitFor();
   assert.equal(await titles.count(), 1);
   assert.equal(await titles.first().textContent(), "Fictional archive role 13");
+  await guest.goto(base + "/jobs?q=Fictional+archive+role&sort=oldest&size=24");
+  assert.equal(await titles.count(), 13);
+  assert.equal(await guest.getByRole("link", { name: "Next", exact: true }).count(), 0);
   for (const path of ["/employer/jobs/new", "/admin/users"]) {
     await applicant.goto(base + path);
-    assert.equal(new URL(applicant.url()).pathname, "/applicant");
+    await applicant.waitForURL((url) => url.pathname === "/applicant");
   }
   await adminMfa.goto(base + "/admin/applications");
   await adminMfa.getByRole("heading", { name: "Verify your authenticator" }).waitFor();

@@ -1,9 +1,11 @@
 "use client";
 
 import { useActionState, useState, startTransition } from "react";
-import { ConfirmationDialog } from "./ConfirmationDialog";
+import dynamic from "next/dynamic";
 import { ActionFeedback } from "./ActionFeedback";
 import type { ProfileFormState } from "@/lib/applicant/profile";
+
+const ConfirmationDialog = dynamic(() => import("./ConfirmationDialog").then((module) => module.ConfirmationDialog));
 
 export function ConfirmedAction({ action, label, description, success }: {
   action: (state: ProfileFormState, form: FormData) => Promise<ProfileFormState>;

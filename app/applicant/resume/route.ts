@@ -5,6 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import { readOwnedResume, resumePath, resumeWriter } from "@/lib/applicant/resume-storage";
 import { hasPdfHeader, isValidResume, resumeUploadMaxBytes, resumeMimeType } from "@/lib/applicant/resume-validation";
 import { readUpload } from "@/lib/http/read-upload";
+import { checkRequestBudget } from "@/lib/http/request-budget";
+import { measureRequest } from "@/lib/http/request-metrics";
 
 const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
 const failure = (error: string, status: number) => Response.json({ error }, { status, headers });
@@ -33,13 +35,15 @@ export async function GET(request: Request) {
   } });
 }
 
-export async function POST(request: Request) {
+export const POST = measureRequest("resume.upload", async (request) => {
   if (request.headers.get("origin") !== authUrl("/").origin) return failure("Upload origin is not allowed.", 403);
   const session = await applicantSession();
   if (session.error) return session.error;
   if (request.headers.get("content-type") !== resumeMimeType) return failure("Choose a PDF file.", 415);
   const limitMessage = "Use a PDF up to " + resumeUploadMaxBytes / (1024 * 1024) + " MiB.";
   if (Number(request.headers.get("content-length")) > resumeUploadMaxBytes) return failure(limitMessage, 413);
+  const budget = await checkRequestBudget(session.client, "resume-upload");
+  if (budget) return budget;
   let bytes;
   try {
     bytes = await readUpload(request, resumeUploadMaxBytes);
@@ -61,7 +65,7 @@ export async function POST(request: Request) {
   if (error) return failure("Resume could not be uploaded. Try again.", 502);
   revalidatePath("/applicant");
   return Response.json({ saved: true }, { headers });
-}
+});
 
 export async function DELETE(request: Request) {
   if (request.headers.get("origin") !== authUrl("/").origin) return failure("Delete origin is not allowed.", 403);

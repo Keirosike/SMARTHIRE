@@ -107,6 +107,11 @@ export function createAuthMock({ beforeRequest } = {}) {
       && current.profile.account_status === "active" && current.user.email_confirmed_at;
     const isAdmin = current?.profile?.role === "admin" && current.profile.account_status === "active";
     const canReview = isAdmin && session.aal === "aal2";
+    if (url.pathname === "/rest/v1/rpc/consume_request_budget") {
+      const allowed = body.operation_name === "logo-upload" ? isEmployer :
+        ["resume-analysis", "resume-upload"].includes(body.operation_name) && isApplicant;
+      return respond(allowed ? true : null);
+    }
     const single = req.headers.accept === "application/vnd.pgrst.object+json";
     if (url.pathname === "/rest/v1/rpc/enroll_employer") {
       if (!isApplicant && !isEmployer) return fail("42501", 403);

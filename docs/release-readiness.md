@@ -27,7 +27,42 @@ See [AI recruitment intelligence](ai-recruitment.md) for the scoring formula, we
 
 ## Migration review
 
-The linked migration history matches the first eight migrations through `20261203000100`. A read-only dry run identified four pending migrations. No Phase 4 database migration is required.
+### Final optimization release check (2026-12-05)
+
+The linked production project `joqxexbiftykjngtemyr` has all 12 earlier versions through `20261204000200`. The read-only dry run lists only `20261205000100_request_budgets_and_listing_order.sql`. The table below is retained as the historical assessment of the earlier four migrations, which are now present remotely.
+
+```text
+git ls-remote --heads origin main optimization
+e5b9913f5f1c5cdad8491e57d222e244acc56e24  refs/heads/main
+
+Production HTTP 200
+
+npx --no-install supabase db push --linked --dry-run
+DRY RUN: migrations will *not* be pushed to the database.
+Would push these migrations:
+ • 20261205000100_request_budgets_and_listing_order.sql
+
+PASS: Private request counters, account isolation, role restrictions, and quota expiry
+PASS: 22/22 semantic labels, scoring, recommendations, privacy and immutable application evidence
+found 0 vulnerabilities
+```
+
+The release candidate is the local optimization working tree based on `e5b9913`. The public HTTP response establishes reachability of the existing deployment. No candidate commit or hosted Preview was verified. No migration was applied.
+
+| Capstone objective | Evidence | Hosted Preview |
+| --- | --- | --- |
+| Extract skills, education and work experience | Live Gemini passed both generated fictional PDF fixtures, including evidence, feedback and an embedded-instruction case. Existing browser fixtures verified applicant review and confirmation. | Pending |
+| Semantic skill matching | All 22 labeled equivalence and mismatch cases passed in the local database suite. | Pending |
+| Rank candidates by qualifications | Local regression checks passed scoring, immutable application evidence and company isolation. | Pending |
+| Employer dashboard with ranked candidates, summaries and shortlist recommendations | Local browser fixtures passed ranked review and confirmed shortlisting. Local database assertions passed recommendation and privacy checks. | Pending |
+
+Fresh checks passed ESLint, TypeScript, three unit tests, three database suites, the production dependency audit and direct Gemini screening with fictional PDFs. The earlier optimization run supplied the production build and 594 responsive checks documented in [Production Readiness](../PRODUCTION_READINESS.md). Local browser captures are fixture evidence. Hosted screenshots require a release-candidate URL and authorized sessions.
+
+Git ignores `.env.local` and no file with that name is tracked. The local environment supplied a Gemini credential that passed the direct provider test. No `APP_ORIGIN` entry was found in `.env.local`, so verify that Vercel sets it explicitly. The code falls back to localhost when it is absent. Hosted variable scopes, Auth redirects and templates, and the Gemini credential on Vercel require dashboard or hosted confirmation.
+
+The forward migration adds private counters, a caller-scoped RPC, and two replacement indexes. It makes no changes to existing account or recruitment records. Index creation and removal take locks. Verify index build time and plan behavior in the approved release window. If application promotion fails after the migration, the prior application can remain active with the additive RPC and counters in place. Keep the database change in place while investigating. Any SQL rollback requires separate approval and must restore the prior indexes before removing their replacements.
+
+### Earlier migration assessment
 
 | Execution order | Pending migration | Existing records |
 | --- | --- | --- |

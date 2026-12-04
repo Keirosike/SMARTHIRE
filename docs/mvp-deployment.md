@@ -56,7 +56,7 @@ The linked project already has `20261203000100_employer_self_onboarding.sql`, wh
 
 ## 5. Coordinated release commands
 
-Run the following read-only checks from the reviewed release branch. Confirm the project reference, the four expected pending migrations, and the commit hash.
+Run the following read-only checks from the reviewed release branch. Confirm the project reference, the commit hash, and that the only pending production migration is `20261205000100_request_budgets_and_listing_order.sql`.
 
 ```sh
 git status --short --branch
@@ -66,7 +66,7 @@ npx supabase migration list --linked
 npx supabase db push --linked --dry-run
 ```
 
-After push authorization and confirmation that Vercel uses `main` for production, publish the reviewed commit on a Preview branch and open a pull request into `main`. A feature branch push alone does not trigger this repository's checks workflow. Verify that the pull request and Vercel Preview resolve to the reviewed commit. If an approved isolated Supabase project is available, complete the hosted smoke test there first.
+Commit the reviewed optimization changes before pushing. After push authorization and confirmation that Vercel uses `main` for production, publish the reviewed commit on a Preview branch and open a pull request into `main`. A feature branch push alone does not trigger this repository's checks workflow. Verify that the pull request and Vercel Preview resolve to the reviewed commit. Run the smoke test on an approved isolated Supabase project with the full migration chain applied. An existing production project without the request-budget RPC returns HTTP 503 for the three protected operations.
 
 ```sh
 git push origin HEAD:refs/heads/release/smarthire-mvp
@@ -86,6 +86,10 @@ Confirm CI and the Vercel production deployment for that commit. Run the hosted 
 The app's 4 MiB production upload cap leaves room beneath the standard Vercel Functions payload limit. The Auth configuration uses exact callback and recovery URLs and the supplied email templates. [Vercel Function limits](https://vercel.com/docs/functions/limitations) · [Supabase Auth redirect configuration](https://supabase.com/docs/guides/auth/redirect-urls) · [Supabase email templates](https://supabase.com/docs/guides/auth/auth-email-templates)
 
 ## Frozen MVP smoke test
+
+In Vercel, verify Preview and Production scopes separately. Set Production `APP_ORIGIN` to `https://smarthire-ph.vercel.app` and Preview `APP_ORIGIN` to its stable test URL. Add exact callback and recovery URLs to the corresponding Supabase project. Confirm the deployed build received the variables after saving them. Keep Gemini and Storage credentials server-side. Use separate Applicant, Employer and Admin sessions and let the account owner enter OTP or MFA codes. Capture only fictional screen content and redact identifiers and credential material.
+
+For request budgets, use clean fictional accounts in the approved Preview database. Confirm one real résumé analysis, PDF upload and logo upload first. In the same ten-minute window, check that the sixth analysis request and sixteenth request of each upload type return 429 with `Retry-After`, before any Gemini request or Storage write. Use deliberately invalid payloads for the remaining attempts if the deployed route consumes budget before validating the payload. Verify a different authorized account and operation keep independent limits, an unauthorized request leaves quotas unchanged, and an authorized attempt is accepted again after expiry. Record response codes and timestamps without cookies or headers containing credentials. Run a concurrency check against the approved database before claiming cross-instance behavior.
 
 The application reuses the Applicant's current private profile PDF. The Applicant previews it and explicitly consents to the company named on the job. Earlier applications do not grant resume access. A later profile resume replacement or removal changes what a consented Employer can see. No application uploads, cover letters, or resume versions are stored.
 
