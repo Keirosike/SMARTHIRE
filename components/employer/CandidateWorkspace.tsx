@@ -55,6 +55,13 @@ export async function CandidateWorkspace({ jobId, shortlist = false, params }: {
   const offset = (page - 1) * 15;
   const { data, error: applicationsError, count } = await query.order("submitted_at", { ascending: !!selected })
     .order("job_id").order("applicant_id").range(offset, offset + 15).returns<Application[]>();
+  const rows = data?.slice(0, 15) ?? [];
+  const rowKey = (row: Application) => row.job_id + "_" + row.applicant_id;
+  const selectedCandidate = rows.find((row) => rowKey(row) === params.candidate);
+  const candidate = selectedCandidate ?? rows[0];
+  const pageHref = (next: number) => href + "?" + new URLSearchParams({
+    q, status: shortlist ? "" : status, job: selected?.id ?? "", page: String(next),
+  });
   const heading = jobId && selected ? "Candidates for " + selected.title : title;
   return <>
     <PageHeading title={heading} description={selected ? selected.location + " · Ranked by shared compatibility at submission. Applications without a shared score follow."
@@ -68,10 +75,35 @@ export async function CandidateWorkspace({ jobId, shortlist = false, params }: {
       </label>} />
     {applicationsError ? <ResultState error>Applications could not be loaded.</ResultState> : <>
       {count !== null && <p className="muted text-sm">{count} {count === 1 ? "candidate" : "candidates"}</p>}
-      {!data?.length ? <ResultState>No candidates match your filters.</ResultState> :
-        <ul className="grid gap-3">{data.slice(0, 15).map((row) => <li key={row.job_id + row.applicant_id}><Candidate row={row} /></li>)}</ul>}
+      {!candidate ? <ResultState>No candidates match your filters.</ResultState> :
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(13rem,1fr)_minmax(0,2fr)]">
+          <ul className={(selectedCandidate ? "hidden lg:grid" : "grid") + " min-w-0 gap-2"} aria-label="Candidates">
+            {rows.map((row) => <li key={rowKey(row)}>
+              <Link href={pageHref(page) + "&candidate=" + rowKey(row) + "#candidate-review"}
+                aria-current={row === candidate ? "true" : undefined}
+                className="flex min-h-11 items-start gap-3 rounded-lg border border-hire-line bg-white p-3 hover:border-hire lg:aria-[current=true]:border-hire lg:aria-[current=true]:bg-hire-pale">
+                <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-hire-pale font-semibold text-hire-dark">
+                  {row.applicant_name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}
+                </span>
+                <span className="min-w-0 space-y-1">
+                  <span className="block font-semibold text-hire-dark">{row.applicant_name}</span>
+                  <span className="muted block text-xs">{row.shared_qualifications?.headline || row.job_title}</span>
+                  <ApplicationStatus status={row.status} />
+                  {row.compatibility?.breakdown.length ? <span className="block text-xs font-semibold text-hire-dark">
+                    {row.compatibility.score}% match
+                  </span> : null}
+                </span>
+              </Link>
+            </li>)}
+          </ul>
+          <section id="candidate-review" aria-label="Candidate review"
+            className={(selectedCandidate ? "block" : "hidden lg:block") + " min-w-0 space-y-2"}>
+            <Link className="button outline lg:hidden" href={pageHref(page)}>Back to candidates</Link>
+            <Candidate row={candidate} />
+          </section>
+        </div>}
       <Pagination page={page} hasNext={(data?.length ?? 0) > 15}
-        href={(next) => href + "?" + new URLSearchParams({ q, status: shortlist ? "" : status, job: selected?.id ?? "", page: String(next) })} />
+        href={pageHref} />
     </>}
   </>;
 }

@@ -18,13 +18,13 @@ export default async function Page() {
   return <main className="wrap max-w-5xl py-7">
     <PageHeading title="AI resume analysis" description="Review skills, education, and work experience extracted from your PDF."
       actions={<Link href="/applicant/profile" className="button outline">View my profile</Link>} />
-    <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,17rem)]">
-      <div className="space-y-4">
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,17rem)_minmax(0,1fr)]">
+      <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-1">
         {!analysisAvailable && <ResultState>AI analysis is temporarily unavailable. You can still manage your resume and apply for jobs.</ResultState>}
         <ResumeSection hasResume={hasResume} storageAvailable={!storage.error} uploadMaxBytes={resumeUploadMaxBytes}
           analysisAvailable={analysisAvailable} savedSkills={skills.data?.map(({ name }) => name) ?? []} />
       </div>
-      <aside><Panel className="space-y-2">
+      <aside className="lg:col-start-1 lg:row-start-1"><Panel className="space-y-2">
         <h2 className="text-lg font-bold">Before you analyze</h2>
         <p className="muted text-sm">Use a fictional PDF for this AI workflow. Analysis sends it to Gemini only after you consent. Confirm each qualification before adding it to your profile.</p>
         <p className="muted text-sm">Your feedback is private. Employers see your resume only when you share it with them in a job application.</p>

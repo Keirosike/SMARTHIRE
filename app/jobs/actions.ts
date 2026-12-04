@@ -67,6 +67,7 @@ export async function applyForJob(id: string, employer: string, _: ProfileFormSt
   });
   if (error?.code === "23505") return { error: "You already applied for this job." };
   if (error) return { error: "Application could not be submitted. Check that the job is open and your profile has a display name and resume." };
+  revalidatePath("/jobs");
   revalidatePath("/jobs/" + id);
   revalidatePath("/applicant/applications");
   return { saved: true };

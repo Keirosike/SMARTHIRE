@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { employerWorkspace, listingState, todayInManila } from "@/lib/employer/recruitment";
+import { employerWorkspace, listingFilters, listingState, todayInManila } from "@/lib/employer/recruitment";
 import { ApplicationStatus, PageHeading, Panel, ResultState } from "@/components/shared/Workspace";
 import { Statistics } from "@/components/shared/Statistics";
-import { ResponsiveTable } from "@/components/shared/ResponsiveTable";
+import { WorkspaceFilters } from "@/components/shared/WorkspaceFilters";
+import { BriefcaseBusiness } from "lucide-react";
 import { listingDate } from "@/lib/jobs/search";
 
 type Job = { id: string; title: string; published_at: string | null; closed_at: string | null;
@@ -46,9 +47,10 @@ async function Dashboard({ client, companyId, ready }: {
   ]);
   return <>
     {!ready && <ResultState>Complete your company profile to manage applications and publish jobs.</ResultState>}
+    <WorkspaceFilters href="/employer/jobs" q="" status="" options={listingFilters} label="Find a company listing" />
     <Statistics items={[["Active jobs", ready ? active?.count : 0], ["Draft jobs", draft.count], ["Closed jobs", closed.count],
       ["Total applications", total?.count], ["Shortlisted applications", shortlisted?.count]]} />
-    <div className="grid items-start gap-4 xl:grid-cols-2">
+    <div className="grid items-start gap-4">
       <Panel className="space-y-3">
         <h2 className="text-lg font-bold">Recent applications</h2>
         {recent?.error ? <p role="alert">Recent applications could not be loaded.</p> : recent?.data?.length ? (
@@ -64,23 +66,16 @@ async function Dashboard({ client, companyId, ready }: {
       <Panel className="space-y-3">
         <h2 className="text-lg font-bold">Listing activity</h2>
         {listings.error ? <p role="alert">Listings could not be loaded.</p> : listings.data?.length ? (
-          <><ul className="divide-y divide-slate-200 xl:hidden">{listings.data.map((job) => <li key={job.id} className="py-2">
-            <Link className="font-semibold text-blue-900 hover:underline" href={"/employer/jobs/" + job.id + (job.published_at ? "/candidates" : "/edit")}>{job.title}</Link>
-            <p className="muted text-sm capitalize">{listingState(job)}
-              {job.closed_at ? " " + listingDate(job.closed_at) : job.published_at ? " " + listingDate(job.published_at) : ""}
-              {ready && " · " + (job.job_applications?.[0]?.count ?? 0) + " applications"}</p>
-          </li>)}</ul>
-          <div className="hidden xl:block">
-            <ResponsiveTable label="Listing activity" columns={["Job", "Status", "Applications"]}>
-              {listings.data.map((job) => <tr key={job.id}>
-                <th scope="row" className="break-words px-4 py-3 text-left">
-                  <Link className="text-blue-900 hover:underline" href={"/employer/jobs/" + job.id + (job.published_at ? "/candidates" : "/edit")}>{job.title}</Link>
-                </th>
-                <td className="px-4 py-3 capitalize">{listingState(job)}</td>
-                <td className="px-4 py-3">{ready ? job.job_applications?.[0]?.count ?? 0 : "—"}</td>
-              </tr>)}
-            </ResponsiveTable>
-          </div></>
+          <ul className="role-grid">{listings.data.map((job) => {
+            const destination = "/employer/jobs/" + job.id + (job.published_at ? "/candidates" : "/edit");
+            return <li key={job.id} className="role-card space-y-3">
+              <span aria-hidden="true" className="grid size-9 place-items-center rounded-full bg-hire-pale text-hire-dark"><BriefcaseBusiness size={17} /></span>
+              <h3>{job.title}</h3>
+              <ApplicationStatus status={listingState(job)} />
+              {ready && <p className="muted text-sm">{job.job_applications?.[0]?.count ?? 0} applications</p>}
+              <Link className="button outline" href={destination}>{job.published_at ? "Review candidates" : "Edit draft"}</Link>
+            </li>;
+          })}</ul>
         ) : <p className="muted text-sm">No listings yet.</p>}
         <Link className="button outline" href="/employer/jobs">Manage jobs</Link>
       </Panel>

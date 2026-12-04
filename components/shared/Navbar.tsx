@@ -6,7 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Logo } from "./Logo";
 
-const links = [["Home", "/"], ["Find Jobs", "/jobs"], ["Hire Talent", "/employer-registration"], ["How It Works", "/#process"]];
+const links = [["Home", "/"], ["Find Jobs", "/jobs"], ["For Employers", "/employer-registration"], ["How It Works", "/#process"]];
 
 export function Navbar({ dashboard }: { dashboard?: string }) {
   const [open, setOpen] = useState(false);
@@ -28,7 +28,7 @@ export function Navbar({ dashboard }: { dashboard?: string }) {
         </div>
         <div className="actions">
           {dashboard ? <Link className="button primary" href={dashboard} onClick={() => setOpen(false)}>Dashboard</Link> : <><Link className="button outline" href="/login" onClick={() => setOpen(false)}>Sign In</Link>
-          <Link className="button primary" href="/signup" onClick={() => setOpen(false)}>Get Started</Link></>}
+          <Link className="button primary" href="/signup" onClick={() => setOpen(false)}>Join Now</Link></>}
         </div>
       </nav>
     </div>

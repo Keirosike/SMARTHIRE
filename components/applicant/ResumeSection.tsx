@@ -70,6 +70,7 @@ export function ResumeSection({ hasResume, storageAvailable, uploadMaxBytes, ana
           <p>Upload one PDF up to {uploadLimit} MiB. Uploading a new file replaces your current resume.</p>
           {hasResume && (
             <div className="flex flex-wrap items-center gap-3">
+              <a className="button outline" href="/applicant/resume?view=1" target="_blank" rel="noopener noreferrer">Preview PDF</a>
               <a className="button outline" href="/applicant/resume">Download resume</a>
               <button className="button outline" type="button" disabled={!!pending}
                 onClick={() => setConfirmRemove(true)}>

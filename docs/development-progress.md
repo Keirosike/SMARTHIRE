@@ -1,5 +1,9 @@
 # SmartHire development progress
 
+## Professional interface redesign
+
+The shared theme now uses Segoe UI, a warm-gray workspace canvas, and accessible SmartHire blue controls. Job discovery and Employer candidate review use URL-based selection with desktop split views. Applicant home and profile have a professional identity header and dedicated tools. The existing recruitment and AI authorization boundaries remain in place. See [the interface redesign guide](ui-redesign.md).
+
 ## Phase 1 · Public website and Applicant workspace
 
 Local `main` and its tracked GitHub branch started at `50102e1` with a clean primary worktree. The secondary `mvp-profile-resume` worktree was left untouched. The hosted Vercel homepage returned HTTP 200. Authenticated hosted workflows require a separate smoke test.

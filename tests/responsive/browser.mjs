@@ -207,10 +207,11 @@ try {
   const screens = [
     [guest, "/", "Find your next job in the Philippines", "landing", [375, 1440]],
     [guest, "/jobs", "Find jobs", "jobs", [390, 1440]],
-    [guest, "/jobs/" + sampleJob.id, sampleJob.title, "job-detail", [320]],
+    [guest, "/jobs?selected=" + sampleJob.id, "Find jobs", "selected-job", [390, 1440]],
+    [guest, "/jobs/" + sampleJob.id, sampleJob.title, "job-detail", [320, 1440]],
     [applicant, "/jobs/" + sampleJob.id, sampleJob.title, "job-application", [320]],
     [guest, "/login", "Sign in", "login", [390]],
-    [guest, "/signup", "Create an applicant account", "signup", []],
+    [guest, "/signup", "Create an applicant account", "signup", [390, 1440]],
     [guest, "/employer-registration", "Employer registration", "employer-registration", []],
     [guest, "/employer-registration?mode=sign-in", "Sign in for Employer access", "employer-sign-in", []],
     [guest, "/forgot-password", "Reset your password", "forgot-password", []],
@@ -240,15 +241,17 @@ try {
     [employer, "/employer/jobs/" + sampleDraft.id + "/preview", "Draft preview", "job-preview", []],
     [employer, "/employer/candidates", "Candidates", "candidates", []],
     [employer, "/employer/jobs/" + sampleJob.id + "/candidates", "Candidates for " + sampleJob.title, "ranked-candidates", [390, 1440]],
-    [employer, "/employer/shortlisted", "Shortlisted candidates", "shortlist", []],
+    [employer, "/employer/jobs/" + sampleJob.id + "/candidates?candidate=" + sampleJob.id + "_" + mock.applications[0].applicant_id,
+      "Candidates for " + sampleJob.title, "candidate-review", [390, 1440]],
+    [employer, "/employer/shortlisted", "Shortlisted candidates", "shortlist", [390, 1440]],
     [employer, "/employer/settings", "Account settings", "employer-settings", []],
-    [admin, "/admin", "Admin Dashboard", "admin", [360]],
-    [admin, "/admin/users", "User Management", "admin-users", []],
-    [admin, "/admin/applicants", "Applicant Management", "admin-applicants", []],
-    [admin, "/admin/employers", "Employer Management", "admin-employers", []],
-    [admin, "/admin/companies", "Company Management", "admin-companies", []],
-    [admin, "/admin/jobs", "Job Management", "admin-jobs", []],
-    [admin, "/admin/applications", "Application Monitoring", "admin-applications", []],
+    [admin, "/admin", "Admin Dashboard", "admin", [360, 1440]],
+    [admin, "/admin/users", "User Management", "admin-users", [390, 1440]],
+    [admin, "/admin/applicants", "Applicant Management", "admin-applicants", [390, 1440]],
+    [admin, "/admin/employers", "Employer Management", "admin-employers", [390, 1440]],
+    [admin, "/admin/companies", "Company Management", "admin-companies", [390, 1440]],
+    [admin, "/admin/jobs", "Job Management", "admin-jobs", [390, 1440]],
+    [admin, "/admin/applications", "Application Monitoring", "admin-applications", [390, 1440]],
     [admin, "/admin/settings", "Account settings", "admin-settings", []],
     [adminMfa, "/admin", "Verify your authenticator", "mfa", [320]],
     [adminSetup, "/admin", "Verify your authenticator", "mfa-setup", [360]],
@@ -256,16 +259,29 @@ try {
 
   let checks = 0;
   for (const [page, path, heading, name, shots] of screens) {
+    await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, path, heading);
     if (name === "landing") await page.waitForFunction(() => document.querySelector("#home img.hero-image")?.naturalWidth > 0);
     if (name === "applicant-personal") await page.getByText("Edit personal information", { exact: true }).click();
     if (name === "applicant-education") await page.locator("#education summary").filter({ hasText: "Add education" }).click();
     if (name === "applicant-skills") await page.locator("#skills summary").filter({ hasText: "Add skill" }).click();
     if (name === "ranked-candidates") {
-      assert.equal(await page.locator("main li h2").first().textContent(), "Fictional Demo Candidate");
+      assert.match(await page.getByRole("list", { name: "Candidates" }).getByRole("link").first().textContent(), /Fictional Demo Candidate/);
       await page.getByText("Recommended for review", { exact: true }).waitFor();
       await page.getByText(/100% compatibility/).click();
       await page.getByText("Candidate details", { exact: true }).first().click();
+    }
+    if (name === "selected-job") {
+      const details = page.getByRole("region", { name: "Selected job details" });
+      await details.getByRole("heading", { name: sampleJob.title, exact: true }).waitFor();
+      await page.setViewportSize({ width: 390, height: 900 });
+      assert.equal(await details.isVisible(), false);
+      assert.equal(await page.getByRole("link", { name: sampleJob.title, exact: true }).getAttribute("href"), "/jobs/" + sampleJob.id);
+    }
+    if (name === "candidate-review") {
+      await page.setViewportSize({ width: 390, height: 900 });
+      await page.getByRole("link", { name: "Back to candidates" }).waitFor();
+      assert.equal(await page.getByRole("list", { name: "Candidates" }).isVisible(), false);
     }
     if (name === "applicant-experience") await page.locator("#experience summary").filter({ hasText: "Add experience" }).click();
     if (name === "applicant-resume") {
@@ -291,6 +307,11 @@ try {
     for (const width of widths) {
       await page.setViewportSize({ width, height: 850 });
       await checkLayout(page, `${name} at ${width}px`);
+      if (["applicant-home", "employer-overview", "admin", "admin-users"].includes(name)) {
+        const columns = await page.locator(".role-grid").first()
+          .evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length);
+        assert.equal(columns, width >= 1280 ? 3 : width >= 640 ? 2 : 1, `${name} card columns at ${width}px`);
+      }
       if (width < 1024 && ["employer-overview", "admin"].includes(name)) {
         const workspace = name === "admin" ? "Admin workspace" : "Employer workspace";
         const menu = page.getByRole("button", { name: workspace + " menu", expanded: false });
@@ -320,10 +341,16 @@ try {
         const disclosureName = name === "applicant-setup" ? "Profile steps" : "Onboarding steps";
         const disclosure = page.getByRole("button", { name: disclosureName });
         if (width < 1024) {
+          const expanded = page.getByRole("button", { name: disclosureName, expanded: true });
+          const collapsed = page.getByRole("button", { name: disclosureName, expanded: false });
+          await expanded.click();
+          // The first click can reach the server-rendered button before hydration.
+          await collapsed.waitFor({ timeout: 2000 }).catch(async () => {
+            await expanded.click();
+            await collapsed.waitFor();
+          });
           await disclosure.click();
-          await page.getByRole("button", { name: disclosureName, expanded: false }).waitFor();
-          await disclosure.click();
-          await page.getByRole("button", { name: disclosureName, expanded: true }).waitFor();
+          await expanded.waitFor();
         } else {
           assert.equal(await disclosure.isVisible(), false);
         }
@@ -413,7 +440,7 @@ try {
       published_at: new Date(Date.UTC(2024, 0, i)).toISOString() });
   }
   await guest.goto(base + "/jobs?q=Fictional+archive+role&sort=oldest");
-  const titles = guest.locator("main h3 a");
+  const titles = guest.locator("main h3 a:visible");
   assert.equal(await titles.count(), 12);
   assert.equal(await titles.first().textContent(), "Fictional archive role 1");
   await guest.getByRole("link", { name: "Next", exact: true }).click();

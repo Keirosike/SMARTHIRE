@@ -5,6 +5,7 @@ import { ResumeSection } from "@/components/applicant/ResumeSection";
 import { getApplicantWorkspace } from "@/lib/applicant/workspace";
 import { PageHeading, Panel, ResultState, WorkspaceSidebar } from "@/components/shared/Workspace";
 import { resumeUploadMaxBytes } from "@/lib/applicant/resume-validation";
+import { ProfileIdentity } from "@/components/shared/ProfileIdentity";
 
 export default async function Page() {
   const { user, profile, details, education, experience, skills, storage, hasResume, failed } = await getApplicantWorkspace();
@@ -22,12 +23,9 @@ export default async function Page() {
         </WorkspaceSidebar>
         <div className="space-y-4">
           <section id="personal" aria-labelledby="personal-heading">
-            <Panel className="space-y-3 border-t-4 border-t-blue-700">
-              <h2 id="personal-heading" className="text-xl font-bold">{name}</h2>
-              {person?.headline && <p className="font-semibold">{person.headline}</p>}
-              {person?.location && <p className="muted text-sm">{person.location}</p>}
-              {person?.summary && <p className="whitespace-pre-wrap">{person.summary}</p>}
-              <details>
+            <div className="rounded-lg border border-hire-line bg-white">
+              <ProfileIdentity name={name} headline={person?.headline} location={person?.location} headingId="personal-heading" />
+              <details className="px-4 pb-4">
                 <summary className="button outline cursor-pointer list-none">Edit personal information</summary>
                 <div className="mt-4">
                   <PersonalInformationForm email={user.email}
@@ -35,6 +33,12 @@ export default async function Page() {
                       phone: person?.phone, summary: person?.summary }} />
                 </div>
               </details>
+            </div>
+          </section>
+          <section aria-labelledby="about-heading">
+            <Panel>
+              <h2 id="about-heading">About</h2>
+              <p className="muted whitespace-pre-wrap">{person?.summary || "Add a summary in personal information to introduce yourself."}</p>
             </Panel>
           </section>
           <EntrySection kind="skills" entries={skills.data ?? []} compact />

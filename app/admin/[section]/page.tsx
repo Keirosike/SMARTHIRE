@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { adminSections, adminWorkspace } from "@/lib/admin/workspace";
 import { listingDate, pageParam, textParam, type SearchParams } from "@/lib/jobs/search";
-import { ApplicationStatus, PageHeading, Panel, Pagination, ResultState } from "@/components/shared/Workspace";
+import { ApplicationStatus, PageHeading, Pagination, ResultState } from "@/components/shared/Workspace";
 import { WorkspaceFilters } from "@/components/shared/WorkspaceFilters";
 import { ConfirmedAction } from "@/components/shared/ConfirmedAction";
 import { Statistics } from "@/components/shared/Statistics";
@@ -46,8 +46,7 @@ export default async function Page({ params, searchParams }: {
     <WorkspaceFilters href={href} q={q} status={status} options={options} label={"Filter " + section} />
     {result.error ? <ResultState error>Management records could not be loaded.</ResultState> :
       !rows?.length ? <ResultState>No records match your filters.</ResultState> :
-        <ul className="grid gap-3">{rows.slice(0, 15).map((row, index) => <li key={row.id ?? index}>
-          <Panel className="flex flex-wrap items-start justify-between gap-4">
+        <ul className="role-grid">{rows.slice(0, 15).map((row, index) => <li key={row.id ?? index} className="role-card flex flex-col items-start gap-3">
             <div className="min-w-0 space-y-1">
               <h2 className="text-lg font-bold">{row.display_name || row.name || row.title || row.job_title || "Unnamed account"}</h2>
               {accounts && <>
@@ -82,7 +81,6 @@ export default async function Page({ params, searchParams }: {
               <ConfirmedAction action={moderateJob.bind(null, row.id)} label="Close job"
                 description="This removes the listing from public search and stops new applications." success="Listing closed." />
             )}
-          </Panel>
         </li>)}</ul>}
     {!result.error && <Pagination page={page} hasNext={(rows?.length ?? 0) > 15}
       href={(next) => href + "?" + new URLSearchParams({ q, status, page: String(next) })} />}

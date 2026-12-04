@@ -1,12 +1,12 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-export const controlClass = "min-h-11 w-full min-w-0 rounded-md border border-slate-400 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500";
+export const controlClass = "min-h-11 w-full min-w-0 rounded-md border border-slate-400 bg-white px-3 py-2 text-base text-hire-ink placeholder:text-hire-muted";
 
 export function PageHeading({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
   return <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
     <div className="min-w-0">
-      <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
+      <h1 className="text-2xl font-semibold">{title}</h1>
       {description && <p className="muted mt-1 text-sm">{description}</p>}
     </div>
     {actions}
@@ -14,7 +14,7 @@ export function PageHeading({ title, description, actions }: { title: string; de
 }
 
 export function Panel({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={"min-w-0 rounded-lg border border-slate-200 bg-white p-4 sm:p-5 " + className}>{children}</div>;
+  return <div className={"min-w-0 rounded-lg border border-hire-line bg-white p-4 sm:p-5 " + className}>{children}</div>;
 }
 
 export function WorkspaceSidebar({ children, label, sticky = false }: { children: ReactNode; label: string; sticky?: boolean }) {
