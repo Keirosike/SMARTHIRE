@@ -16,7 +16,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
     const googleError = status === "google-error" || status === "google-cancelled";
     return (
       <AuthPanel signIn={signingIn ? "employer" : undefined} title={signingIn ? "Sign in for Employer access" : "Employer registration"}
-        description={signingIn ? "Access your SmartHire account with email or Google." : "Verify your email and complete your company profile to start hiring."}>
+        description="Verify your email and complete your company profile to start hiring.">
         {googleError && <p role="status" className="auth-notice">Google sign-in did not complete. Try again or sign in with email.</p>}
         {signingIn ? <SignInForm employer /> : <>
           <GoogleSignIn employer />

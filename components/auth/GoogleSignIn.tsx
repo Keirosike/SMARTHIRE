@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import Image from "next/image";
 import { startEmployerGoogle, startGoogle } from "@/app/auth/actions";
 
-export function GoogleSignIn({ employer = false, showDivider = true }: { employer?: boolean; showDivider?: boolean }) {
+export function GoogleSignIn({ employer = false }: { employer?: boolean }) {
   const [state, submit, pending] = useActionState(employer ? startEmployerGoogle : startGoogle, {});
   return (
     <div className="auth-provider">
@@ -15,7 +15,7 @@ export function GoogleSignIn({ employer = false, showDivider = true }: { employe
         </button>
         {state.error && <p className="auth-error" role="alert">{state.error}</p>}
       </form>
-      {showDivider && <p className="auth-divider"><span>or use email</span></p>}
+      <p className="auth-divider"><span>or use email</span></p>
     </div>
   );
 }

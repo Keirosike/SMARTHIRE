@@ -277,8 +277,10 @@ try {
       ]);
       assert.equal(await links.last().getAttribute("href"), applicantSignIn ? "/employer-registration?mode=sign-in" : "/login");
       assert.deepEqual(await page.locator("main form button[type=submit]").allTextContents(),
-        ["Sign in", "Continue with Google"]);
+        ["Continue with Google", "Sign in"]);
       assert.equal(await page.getByRole("link", { name: "Forgot password?" }).getAttribute("href"), "/forgot-password");
+      assert.equal(await page.getByRole("link", { name: "Create an account" }).getAttribute("href"),
+        applicantSignIn ? "/signup" : "/employer-registration");
     }
     if (name === "jobs") {
       const loadingPage = await newPage();
@@ -339,7 +341,7 @@ try {
       await page.getByRole("status").filter({ hasText: "Google sign-in could not be completed" }).waitFor();
       await page.getByRole("button", { name: "Show passwords" }).click();
       assert.equal(await page.locator("#password").getAttribute("type"), "text");
-      assert.equal(await page.getByRole("link", { name: "Register as an employer" }).getAttribute("href"), "/employer-registration");
+      assert.equal(await page.getByRole("link", { name: "Sign in as an employer" }).getAttribute("href"), "/employer-registration?mode=sign-in");
     }
     if (name === "login-invalid-password") {
       const email = emailFor("responsive-applicant");
