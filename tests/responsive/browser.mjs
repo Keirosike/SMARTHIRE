@@ -166,9 +166,12 @@ try {
   mock.applications.push({ job_id: sampleJob.id, applicant_id: randomUUID(), applicant_name: "Fictional Demo Candidate",
     job_title: sampleJob.title, company_name: sampleJob.company_name, contact_email: "candidate@example.test", share_profile_resume: false,
     matched_skills: ["communication"], required_skill_count: 2, submitted_at: "2026-12-03T00:00:00Z", status: "shortlisted",
-    shared_qualifications: { headline: "Workshop trainee", skills: ["Communication"], education: [], experience: [] } });
+    shared_qualifications: { headline: "Workshop trainee", skills: ["Communication"], education: [], experience: [] },
+    compatibility: { version: "concept-v1", score: 100, recommended: true, breakdown: sampleJob.required_skills.map((requirement) => ({
+      requirement, kind: "skill", weight: 4, credit: 1, source: "skill", category: "exact",
+    })) } });
   mock.applications.push({ ...mock.applications.at(-1), applicant_id: randomUUID(), applicant_name: "Unmatched Fixture",
-    matched_skills: [], status: "submitted", shared_qualifications: null });
+    matched_skills: [], status: "submitted", shared_qualifications: null, compatibility: null });
   const employerSetup = await newPage(mock.account("responsive-employer-setup", "employer"));
   mock.verifications.push({ id: randomUUID(), company_id: employerRecord.company.id, company_name: employerRecord.company.name,
     company_type: "Sole proprietorship", identity_version: 1, registration_type: "DTI",
@@ -260,11 +263,16 @@ try {
     if (name === "applicant-skills") await page.locator("#skills summary").filter({ hasText: "Add skill" }).click();
     if (name === "ranked-candidates") {
       assert.equal(await page.locator("main li h2").first().textContent(), "Fictional Demo Candidate");
+      await page.getByText("Recommended for review", { exact: true }).waitFor();
+      await page.getByText(/100% compatibility/).click();
       await page.getByText("Candidate details", { exact: true }).first().click();
     }
     if (name === "applicant-experience") await page.locator("#experience summary").filter({ hasText: "Add experience" }).click();
     if (name === "applicant-resume") {
       applicantRecord.resumeDownloadDenied = true;
+      const download = await page.request.get(base + "/applicant/resume");
+      assert.equal(download.status(), 200);
+      assert.deepEqual(await download.body(), validResume);
       await page.getByText("Get AI resume feedback", { exact: true }).click();
       await page.getByRole("checkbox", { name: /send it to Google Gemini/ }).check();
       await page.getByRole("button", { name: "Analyze resume" }).click();
@@ -341,12 +349,11 @@ try {
       await page.getByRole("button", { name: button, exact: true }).click({ trial: true });
       await checkLayout(page, `${name} in shortened viewport`);
     }
-    if (axe && ["landing", "jobs", "login", "otp", "applicant-home", "applicant-personal", "applicant-resume", "applications", "mfa",
-      "employer-overview", "job-editor", "ranked-candidates", "admin", "admin-users"].includes(name)) {
+    if (axe) {
       await page.setViewportSize({ width: 390, height: 850 });
       await page.addScriptTag({ content: axe.source });
       const violations = await page.evaluate(async () => (await window.axe.run({
-        runOnly: { type: "rule", values: ["color-contrast", "label", "button-name", "link-name"] },
+        runOnly: { type: "rule", values: ["color-contrast", "label", "button-name", "link-name", "image-alt", "landmark-one-main"] },
       })).violations.map(({ id, nodes }) => [id, nodes.map(({ target }) => target)]));
       assert.deepEqual(violations, [], `Accessibility findings on ${name}`);
     }
@@ -362,15 +369,28 @@ try {
       await page.getByRole("button", { name: "Approve and save experience" }).click();
       await page.getByText("Saved.", { exact: true }).waitFor();
       assert.equal(applicantRecord.entries.experience[0].job_title, "Workshop assistant");
+      const education = page.locator("details").filter({ has: page.locator("summary").filter({ hasText: /^Fictional Technical School$/ }) }).last();
+      await education.getByLabel("Start date", { exact: true }).fill("2023-08-01");
+      await education.getByRole("button", { name: "Approve and save education" }).click();
+      await education.getByText("Saved.", { exact: true }).waitFor();
+      assert.ok(applicantRecord.entries.education.some(({ institution }) => institution === "Fictional Technical School"));
     }
     console.log(`PASS: ${name} at all ${widths.length} widths`);
   }
   await open(applicant, "/jobs/" + sampleJob.id, sampleJob.title);
   await applicant.getByText("50% compatibility", { exact: true }).waitFor();
   await applicant.getByRole("checkbox", { name: /Share my current profile resume/ }).check();
+  await applicant.getByRole("checkbox", { name: /Also share my professional headline/ }).check();
   await applicant.getByRole("button", { name: "Apply now" }).click();
   await applicant.getByRole("link", { name: "View application status" }).waitFor();
   assert.deepEqual(mock.applications.find(({ applicant_id }) => applicant_id === applicantRecord.user.id)?.matched_skills, ["communication"]);
+  assert.equal(mock.applications.find(({ applicant_id }) => applicant_id === applicantRecord.user.id)?.compatibility.score, 50);
+  const duplicateSession = mock.createSession(applicantRecord);
+  const duplicate = await fetch(api + "/rest/v1/rpc/submit_scored_application", {
+    method: "POST", headers: { Authorization: "Bearer " + duplicateSession.access_token, "Content-Type": "application/json" },
+    body: JSON.stringify({ target: sampleJob.id, employer: sampleJob.company_id, share_resume: true, share_qualifications: true }),
+  });
+  assert.equal((await duplicate.json()).code, "23505");
   await guest.goto(base + "/jobs?q=Workshop&location=Manila&skill=spreadsheet+reporting&type=Full-time&arrangement=Hybrid");
   await guest.getByRole("link", { name: sampleJob.title }).waitFor();
   assert.equal(await guest.getByText("Private workshop draft", { exact: true }).count(), 0);

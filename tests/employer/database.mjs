@@ -390,6 +390,7 @@ try {
   assert.equal(score.breakdown.length, 5);
   assert.deepEqual((await rows(preview))[0].result, firstPreview);
   await run(`select submit_scored_application('${intelligence}','${companyOne}',true,true)`);
+  await assert.rejects(run(`select submit_scored_application('${intelligence}','${companyOne}',true,true)`), { code: "23505" });
   await run(`reset role; insert into auth.users(id,email,email_confirmed_at)
     values ('${id(9)}','ranking-tie@example.test',now());
     insert into storage.objects values ('applicant-resumes','${id(9)}/resume.pdf');`);
@@ -415,6 +416,8 @@ try {
   assert.deepEqual(await rows(`select compatibility from job_applications where job_id='${recruitment}'`), [{ compatibility: null }]);
   await as(3);
   assert.deepEqual(await rows(`select compatibility from job_applications where job_id='${intelligence}'`), []);
+  await as(1, "aal2");
+  assert.deepEqual(await rows(`select shared_qualifications, compatibility from job_applications where job_id='${intelligence}'`), []);
   console.log(`PASS: ${pairs.length}/${pairs.length} semantic labels, scoring, recommendations, privacy and immutable application evidence`);
   console.log("PASS: Listing metadata constraints, legacy defaults, draft ownership and opted-in public logo flag");
   console.log("PASS: Profile-resume consent and scope, legacy application privacy, duplicate prevention and skill equivalents");

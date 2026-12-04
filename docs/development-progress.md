@@ -83,3 +83,10 @@ Local `main` and its tracked GitHub branch started at `50102e1` with a clean pri
 - All 517 viewport checks passed across 47 page states and 11 widths, with focused accessibility checks. The browser verified recovery from an unreadable PDF, a rejected session download with an authorized binary Storage fallback, provider rate limiting, and invalid structured output.
 - The linked Supabase dry run listed four pending migrations. The credential scan found no configured server secrets in staged files. Production data, billing, and deployment remained unchanged.
 - See [AI recruitment intelligence](./ai-recruitment.md) for the objective matrix, extraction schema, evaluation fixtures, scoring rules, and limitations.
+
+## Phase 4 · Final integration and release readiness
+
+- Consolidated authorized PDF retrieval and improved generic-binary handling for Applicant analysis and download and for consented Employer downloads. Reduced the analysis page to the two data reads it needs and checked compatibility and application eligibility concurrently on job details.
+- Added workspace loading states, improved skip-link focus, and added unit tests to the existing CI workflow. Updated the ESLint-only transitive `cross-spawn` dependency to clear the full npm audit.
+- The local database, live fictional Gemini evaluation and 517-assertion responsive and accessibility audit passed. The published site passed read-only public availability and signed-out route checks. All four pending Supabase migrations still require authorization and a coordinated release.
+- The earlier homepage photo is preserved in separate local commit `8cf7e46`. The [release-readiness report](release-readiness.md) lists objective evidence, routes, security, migration order, validation and hosted limitations.

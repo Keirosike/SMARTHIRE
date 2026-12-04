@@ -2,7 +2,7 @@ import { z } from "zod";
 import { authUrl } from "@/lib/auth/config";
 import { getAccount } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
-import { resumeBucket, resumeFilename, resumePath, resumeWriter } from "@/lib/applicant/resume-storage";
+import { readOwnedResume } from "@/lib/applicant/resume-storage";
 import { isValidResume, resumeMaxBytes, resumeMimeType } from "@/lib/applicant/resume-validation";
 import { resumeInstructions, resumeResponseSchema, validateResumeAnalysis } from "@/lib/applicant/resume-analysis";
 
@@ -23,21 +23,11 @@ export async function POST(request: Request) {
   const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.1-flash-lite";
   if (!key || !/^gemini-[a-z0-9.-]+$/i.test(model)) return failure("Resume analysis is unavailable.", 503);
 
-  const id = account.user.id;
-  const path = resumePath(id);
-  const bucket = client.storage.from(resumeBucket);
   try {
-    let { data } = await bucket.download(path, undefined, { cache: "no-store" });
-    if (!data) {
-      // The private object's exact visibility must be established with the user's own Storage policy.
-      const visible = await bucket.list(id, { search: resumeFilename });
-      if (visible.error) return failure("Resume storage is temporarily unavailable.", 503);
-      if (!visible.data.some(({ name }) => name === resumeFilename)) return failure("Upload a resume PDF first.", 404);
-      const reader = resumeWriter();
-      if (!reader) return failure("Resume storage is temporarily unavailable.", 503);
-      ({ data } = await reader.download(path, undefined, { cache: "no-store" }));
-      if (!data) return failure("The saved resume is temporarily unavailable.", 503);
-    }
+    const stored = await readOwnedResume(client, account.user.id);
+    if (stored.status === "missing") return failure("Upload a resume PDF first.", 404);
+    if (stored.status === "unavailable") return failure("The saved resume is temporarily unavailable.", 503);
+    const { data } = stored;
     // Some Storage responses use a generic binary content type. Validate the actual PDF bytes.
     if (!data.size || data.size > resumeMaxBytes) return failure("Replace the resume with a readable PDF within the upload limit.", 422);
     const bytes = new Uint8Array(await data.arrayBuffer());

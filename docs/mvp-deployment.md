@@ -2,9 +2,9 @@
 
 ## 1. Approve the testing environment
 
-The linked Supabase project is `joqxexbiftykjngtemyr`. Its dashboard labels the target production. A read-only inventory found four Auth users, one Admin profile, one Applicant profile, one company, and two private files. Aggregate counts cannot establish that the records and files are fictional. Obtain the project owner's confirmation before using this project for the smoke test. Keep real credentials and personal data out of test fixtures.
+The linked Supabase project is `joqxexbiftykjngtemyr`. It is labeled production. Confirm the approved test accounts and exact migration scope before the release. Use fictional documents and accounts you control for the hosted smoke test.
 
-Local and remote migration history match through `20261203000100_employer_self_onboarding.sql`. The Phase 3 dry run listed `20261203000200_profile_resume_applications.sql`, `20261203000300_job_discovery_metadata.sql`, `20261204000100_recruitment_workspaces.sql`, and `20261204000200_recruitment_intelligence.sql`. Repeat the dry run and obtain approval for the exact pending files. Coordinate the migrations and app release in the same window. The profile-resume migration replaces the old application submission RPC, so the currently deployed app may temporarily be unable to accept applications until the matching code is deployed. Job forms, candidate review, Admin monitoring, and compatibility require the later migrations. If a release needs reversal, review the database and application rollback together to preserve existing recruitment records.
+Local and remote migration history match through `20261203000100_employer_self_onboarding.sql`. The Phase 4 dry run listed `20261203000200_profile_resume_applications.sql`, `20261203000300_job_discovery_metadata.sql`, `20261204000100_recruitment_workspaces.sql`, and `20261204000200_recruitment_intelligence.sql`. Repeat the dry run and obtain approval for the exact pending files. Coordinate the migrations and app release in the same window. The profile-resume migration replaces the old application submission RPC, so the currently deployed app may temporarily be unable to accept applications until the matching code is deployed. Job forms, candidate review, Admin monitoring, and compatibility require the later migrations. If a release needs reversal, review the database and application rollback together to preserve existing recruitment records.
 
 ## 2. Prepare GitHub and Vercel
 
@@ -22,7 +22,7 @@ Use the following Vercel settings.
 | Output directory | Next.js default |
 | System environment variables | Enabled so the app can detect `VERCEL=1` |
 
-GitHub Actions runs install, lint, TypeScript, database regressions, and the build without production secrets or a migration step.
+GitHub Actions runs install, lint, TypeScript, unit tests, database regressions, and the build without production secrets or a migration step.
 
 | Vercel environment variable | Value or source |
 | --- | --- |
@@ -53,6 +53,37 @@ For a dedicated test Supabase project, set Auth → URL Configuration → Site U
 Hosted resume uploads are capped at 4 MiB. Private PDF download routes stream existing documents. The original 5 MiB local resume limit and Storage policies remain in place. Hosted streaming still needs the Preview smoke test.
 
 The linked project already has `20261203000100_employer_self_onboarding.sql`, which makes company profile completion the prerequisite for recruitment access.
+
+## 5. Coordinated release commands
+
+Run the following read-only checks from the reviewed release branch. Confirm the project reference, the four expected pending migrations, and the commit hash.
+
+```sh
+git status --short --branch
+git rev-parse HEAD
+git ls-remote --symref origin HEAD refs/heads/main
+npx supabase migration list --linked
+npx supabase db push --linked --dry-run
+```
+
+After push authorization and confirmation that Vercel uses `main` for production, publish the reviewed commit on a Preview branch and open a pull request into `main`. A feature branch push alone does not trigger this repository's checks workflow. Verify that the pull request and Vercel Preview resolve to the reviewed commit. If an approved isolated Supabase project is available, complete the hosted smoke test there first.
+
+```sh
+git push origin HEAD:refs/heads/release/smarthire-mvp
+```
+
+In the production release window, confirm the recovery point, exact migration approval, and approved Vercel environment settings. When the dry run still lists the approved files, apply them. Verify remote history, then promote the same reviewed commit with the authorized normal fast-forward push. If the target branch advanced, reconcile the branch and revalidate before promotion.
+
+```sh
+npx supabase db push --linked --dry-run
+npx supabase db push --linked
+npx supabase migration list --linked
+git push origin HEAD:refs/heads/main
+```
+
+Confirm CI and the Vercel production deployment for that commit. Run the hosted smoke test immediately after promotion. The repository review confirms how to configure these settings. Cloud settings and hosted authenticated behavior require direct verification in the approved environment.
+
+The app's 4 MiB production upload cap leaves room beneath the standard Vercel Functions payload limit. The Auth configuration uses exact callback and recovery URLs and the supplied email templates. [Vercel Function limits](https://vercel.com/docs/functions/limitations) · [Supabase Auth redirect configuration](https://supabase.com/docs/guides/auth/redirect-urls) · [Supabase email templates](https://supabase.com/docs/guides/auth/auth-email-templates)
 
 ## Frozen MVP smoke test
 

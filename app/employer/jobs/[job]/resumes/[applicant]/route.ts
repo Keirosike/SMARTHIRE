@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { resumePath, resumeWriter } from "@/lib/applicant/resume-storage";
-import { resumeMimeType } from "@/lib/applicant/resume-validation";
+import { hasPdfHeader, resumeMimeType } from "@/lib/applicant/resume-validation";
 import { getAccount } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 
@@ -23,7 +23,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ job: strin
     .eq("job_id", job).eq("applicant_id", applicant).eq("share_profile_resume", true).maybeSingle();
   if (!data) return unavailable();
   const stored = await resumeWriter()?.download(resumePath(data.applicant_id), undefined, { cache: "no-store" });
-  if (!stored?.data || stored.data.type.split(";")[0] !== resumeMimeType) return unavailable();
+  if (!stored?.data || !await hasPdfHeader(stored.data)) return unavailable();
   return new Response(stored.data.stream(), { headers: {
     ...headers, "Content-Type": resumeMimeType, "Content-Disposition": 'inline; filename="profile-resume.pdf"',
   } });

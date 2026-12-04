@@ -1,34 +1,39 @@
 # SmartHire Agent
 
-SmartHire Agent is a Next.js App Router frontend for an AI-assisted recruitment platform. The landing page includes employer and applicant sections, sample roles, and an interactive FAQ.
+SmartHire Agent is a recruitment MVP built with Next.js App Router, TypeScript, Tailwind CSS, Supabase Auth, PostgreSQL, private Supabase Storage, and Gemini 3.1 Flash-Lite.
 
-## Local development
+| Workspace | Capabilities |
+| --- | --- |
+| Applicant | Create a verified account, build a profile, manage a private PDF resume, review AI suggestions, browse jobs, preview compatibility and track applications. |
+| Employer | Complete company onboarding, create and publish listings, review consented qualifications, compare candidate scores and confirm shortlisting. |
+| Admin | Verify an authenticator, monitor recruitment, suspend or restore accounts, and close published listings. |
 
-Copy `.env.example` to `.env.local` and fill in the Project URL and publishable key from your Supabase Cloud project's Connect dialog. Set `APP_ORIGIN` to the origin you open in the browser and generate a server-only `AUTH_RECOVERY_SECRET` as described in the [authentication guide](docs/authentication.md). Git ignores `.env.local`.
+## Architecture and privacy
+
+Next.js pages, Route Handlers, and Server Actions validate sessions and inputs. PostgreSQL RLS, verified-email checks, ownership rules, and MFA-protected functions enforce data access. Supabase serves private PDFs only through authorized app workflows. Resume analysis requires affirmative consent and a fictional PDF for the configured free-tier Gemini workflow. Applicants review extracted skills, education and work experience before saving. Application-scoped qualification and score sharing is optional. An Employer confirms every hiring workflow decision.
+
+The local, versioned matcher uses confirmed qualifications to classify exact, equivalent, related, and missing evidence. Related evidence receives half credit. Weighted scores persist at submission when shared, and recommendations depend on explicit job criteria. See the [AI architecture and evaluation](docs/ai-recruitment.md), [database structure](docs/database-schema.md), [ERD](docs/database-erd.md), and [security policies](docs/security-policies.md). The ordered SQL migrations are the authoritative schema.
+
+## Local setup
+
+Use Node.js 22.x and a disposable Supabase database with all repository migrations applied. Copy `.env.example` to the Git-ignored `.env.local`. Set the Supabase URL and publishable key, a server-only recovery secret of at least 32 characters, and `APP_ORIGIN` matching the browser origin. Use the matching server credentials for resume Storage, company logos, and historical company documents when testing these flows. Set `GEMINI_API_KEY` and optionally `GEMINI_MODEL` for fictional-document evaluation.
 
 ```sh
-npm install
+npm ci
 npm run dev
 ```
 
-Open http://localhost:3000. Job cards show published Supabase listings. Applicants can manage a private profile and PDF resume, use consented resume analysis with fictional data, and track applications. Employers can complete onboarding, publish jobs, and review applications. Admin account controls require an authenticator. See the [deployment runbook](docs/mvp-deployment.md).
+Open `http://localhost:3000`. See the [authentication guide](docs/authentication.md) for OTP, Google OAuth, and recovery templates.
 
-## Supabase
-
-Use `lib/supabase/client.ts` in Client Components and `lib/supabase/server.ts` in Server Components, Server Actions, and Route Handlers. Await the server factory so it can read the current request's cookies.
-
-Next.js 15 middleware refreshes Supabase session cookies. The server independently checks the authenticated user's profile and routes active accounts by role. See the [authentication guide](docs/authentication.md) for Google PKCE, email verification codes, password recovery templates, and the redirect allow list.
-
-For Applicant testing, use a disposable local Supabase instance or an approved staging project with all repository migrations applied. The Storage service must support the [operation-aware policy helpers](https://supabase.com/docs/guides/storage/schema/helper-functions). Set `SUPABASE_RESUME_STORAGE_KEY` in the server environment to that project's Supabase secret key or local service-role key. It is used only for guarded resume writes. Open the app at `APP_ORIGIN` so the resume mutation origin check succeeds. Remove a user's resume through the Storage API before administratively deleting their account, since deleting a profile only cascades to the PostgreSQL records.
-
-## Checks
+## Verification and deployment
 
 ```sh
 npm run lint
 npm run typecheck
+node --test tests/release.unit.mjs
 npm run build
 ```
 
-With the test dependencies configured as described in the [authentication guide](docs/authentication.md#local-verification), run `node tests/auth/database.mjs`, `node tests/applicant/database.mjs`, and `node tests/employer/database.mjs` for database regressions. The combined `node tests/auth/browser.mjs` suite also exercises authentication, both dashboards, Admin MFA, and private file management using mock Supabase.
+Follow the [local verification guide](docs/authentication.md#local-verification) for Playwright and PGlite setup. The [release readiness report](docs/release-readiness.md) lists results, routes, functional scope, remaining limitations, and release gates. The [deployment runbook](docs/mvp-deployment.md) gives environment variables and the coordinated GitHub, Supabase, and Vercel release sequence.
 
-The three office images in `public/images/landing` are original generated images optimized as WebP.
+Semantic coverage is limited to supported English concepts. Compatibility percentages summarize available evidence. Gemini’s free tier is tested with fictional PDFs, and actual hosting, email delivery, and private downloads require an approved hosted smoke test. The company logo and office imagery are maintained under `public/`.

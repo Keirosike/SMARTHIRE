@@ -13,27 +13,34 @@ import { JobAction } from "@/components/jobs/JobAction";
 import { applyForJob } from "../actions";
 import { resumeBucket, resumeFilename } from "@/lib/applicant/resume-storage";
 
+async function getApplicationState(jobId: string, userId: string) {
+  const client = await createClient();
+  const existing = await client.from("job_applications").select("job_id").eq("job_id", jobId)
+    .eq("applicant_id", userId).maybeSingle();
+  if (existing.error || existing.data) return { applied: !!existing.data, applicationError: !!existing.error };
+  const stored = await client.storage.from(resumeBucket).list(userId, { search: resumeFilename });
+  return { hasResume: stored.data?.some(({ name }) => name === resumeFilename) ?? false, applicationError: !!stored.error };
+}
+
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
-  const client = await createClient();
   const { data: job, error } = await createPublicJobsClient().from("jobs").select("title, location, description, company_id, company_name, required_skills, published_at, employment_type, work_arrangement, salary_label, show_company_logo, responsibilities, required_qualifications, preferred_qualifications, education_requirements, experience_requirements, application_deadline")
     .eq("id", id).is("closed_at", null).not("published_at", "is", null).maybeSingle();
   if (error) return <main className="wrap py-8"><p role="alert">The job could not be loaded.</p></main>;
   if (!job) notFound();
   const account = await getCurrentAccount();
   const applicant = account.status === "active" && account.role === "applicant";
-  const { scores, unavailable } = await getMyCompatibility([id]);
-  const existing = applicant ? await client.from("job_applications").select("job_id").eq("job_id", id)
-    .eq("applicant_id", account.user.id).maybeSingle() : null;
-  const stored = applicant && !existing?.data
-    ? await client.storage.from(resumeBucket).list(account.user.id, { search: resumeFilename }) : null;
-  const hasResume = stored?.data?.some(({ name }) => name === resumeFilename);
+  const [{ scores, unavailable }, application] = await Promise.all([
+    getMyCompatibility([id]),
+    applicant ? getApplicationState(id, account.user.id) : null,
+  ]);
+  const { applied, hasResume, applicationError } = application ?? {};
 
   return <>
     <a className="skip" href="#main">Skip to content</a>
     <PublicJobNavigation />
-    <main id="main" className="wrap max-w-4xl space-y-4 py-7">
+    <main id="main" tabIndex={-1} className="wrap max-w-4xl space-y-4 py-7">
       <Link className="button outline" href="/jobs">Back to jobs</Link>
       <article className="card space-y-4 break-words">
         <div className="flex items-start gap-3">
@@ -55,7 +62,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         <h2 className="font-semibold">Required skills</h2>
         <ul className="flex flex-wrap gap-2">{(job.required_skills as string[]).map((skill) =>
           <li key={skill} className="max-w-full rounded-lg bg-blue-50 px-2 py-1">{skill}</li>)}</ul>
-        {existing?.data ? <Link className="button outline" href="/applicant/applications">View application status</Link> :
+        {applicationError ? <p role="alert" className="text-red-800">Application eligibility could not be checked. Refresh to try again.</p> :
+          applied ? <Link className="button outline" href="/applicant/applications">View application status</Link> :
           applicant && hasResume ? <JobAction action={applyForJob.bind(null, id, job.company_id)} label="Apply now" success="Application submitted.">
             <a className="inline-flex min-h-11 items-center underline" href="/applicant/resume?view=1" target="_blank" rel="noopener noreferrer">Preview profile resume</a>
             <label className="flex min-h-11 items-start gap-2">

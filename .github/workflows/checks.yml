@@ -21,6 +21,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      - run: node --test tests/release.unit.mjs
       - name: Database regressions
         run: |
           export SMARTHIRE_TEST_TOOLS="$RUNNER_TEMP/smarthire-test-tools"

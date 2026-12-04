@@ -16,7 +16,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
   return <>
     <a className="skip" href="#main">Skip to content</a>
     <PublicJobNavigation />
-    <main id="main" className="section-tint min-h-[70vh] py-7">
+    <main id="main" tabIndex={-1} className="section-tint min-h-[70vh] py-7">
       <div className="wrap max-w-6xl space-y-4">
         <PageHeading title="Find jobs" description="Search published opportunities and explore the skills employers are looking for." />
         <Panel><JobSearch filters={filters} /></Panel>

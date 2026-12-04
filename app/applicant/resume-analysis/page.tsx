@@ -1,11 +1,19 @@
 import Link from "next/link";
-import { getApplicantWorkspace } from "@/lib/applicant/workspace";
+import { requireRole } from "@/lib/auth/session";
+import { createClient } from "@/lib/supabase/server";
+import { resumeBucket, resumeFilename } from "@/lib/applicant/resume-storage";
 import { ResumeSection } from "@/components/applicant/ResumeSection";
 import { PageHeading, Panel, ResultState } from "@/components/shared/Workspace";
 import { resumeUploadMaxBytes } from "@/lib/applicant/resume-validation";
 
 export default async function Page() {
-  const { storage, skills, hasResume } = await getApplicantWorkspace();
+  const { user } = await requireRole("applicant");
+  const client = await createClient();
+  const [storage, skills] = await Promise.all([
+    client.storage.from(resumeBucket).list(user.id, { search: resumeFilename }),
+    client.from("applicant_skills").select("name").eq("applicant_id", user.id),
+  ]);
+  const hasResume = storage.data?.some(({ name }) => name === resumeFilename) ?? false;
   const analysisAvailable = Boolean(process.env.GEMINI_API_KEY?.trim());
   return <main className="wrap max-w-5xl py-7">
     <PageHeading title="AI resume analysis" description="Review skills, education, and work experience extracted from your PDF."

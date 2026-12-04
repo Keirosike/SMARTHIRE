@@ -41,10 +41,11 @@ export function Pagination({ page, hasNext, href }: { page: number; hasNext: boo
   </nav>;
 }
 
-export function WorkspaceSkeleton() {
-  return <main className="wrap space-y-4 py-8" aria-busy="true">
+export function WorkspaceSkeleton({ embedded = false }: { embedded?: boolean }) {
+  const Container = embedded ? "div" : "main";
+  return <Container className={embedded ? "space-y-4" : "wrap space-y-4 py-8"} aria-busy="true">
     <p role="status">Loading…</p>
     <div aria-hidden="true" className="h-24 rounded-lg border border-slate-200 bg-slate-100" />
     <div aria-hidden="true" className="h-24 rounded-lg border border-slate-200 bg-slate-100" />
-  </main>;
+  </Container>;
 }

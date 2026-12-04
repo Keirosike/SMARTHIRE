@@ -2,8 +2,8 @@ import { revalidatePath } from "next/cache";
 import { getAccount } from "@/lib/auth/session";
 import { authUrl } from "@/lib/auth/config";
 import { createClient } from "@/lib/supabase/server";
-import { resumeBucket, resumePath, resumeWriter } from "@/lib/applicant/resume-storage";
-import { isValidResume, resumeUploadMaxBytes, resumeMimeType } from "@/lib/applicant/resume-validation";
+import { readOwnedResume, resumePath, resumeWriter } from "@/lib/applicant/resume-storage";
+import { hasPdfHeader, isValidResume, resumeUploadMaxBytes, resumeMimeType } from "@/lib/applicant/resume-validation";
 import { readUpload } from "@/lib/http/read-upload";
 
 const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
@@ -21,8 +21,9 @@ async function applicantSession() {
 export async function GET(request: Request) {
   const session = await applicantSession();
   if (session.error) return session.error;
-  const { data, error } = await session.client.storage.from(resumeBucket).download(resumePath(session.userId));
-  if (error || !data) return failure("Resume unavailable.", 404);
+  const stored = await readOwnedResume(session.client, session.userId);
+  if (stored.status !== "available" || !await hasPdfHeader(stored.data)) return failure("Resume unavailable.", 404);
+  const { data } = stored;
   return new Response(data.stream(), { headers: {
     ...headers,
     "Content-Type": resumeMimeType,
