@@ -403,6 +403,12 @@ try {
       await page.getByText("Workshop assistant", { exact: true }).click();
     }
     if (name === "mfa-setup") await page.getByRole("button", { name: "Set up an authenticator" }).click();
+    if (name === "mfa" || name === "mfa-setup") {
+      assert.equal(await page.getByRole("heading", { name: "Admin Dashboard", exact: true }).count(), 0);
+      assert.equal(await page.locator(".auth-panel").count(), 1);
+      await page.locator(".auth-code-slots span").last().waitFor();
+      assert.equal(await page.locator(".auth-code-slots span").count(), 6);
+    }
     if (name === "otp" || name === "mfa") {
       const input = page.locator('input[name="code"]');
       await input.fill("654321");
@@ -570,6 +576,9 @@ try {
   await adminMfa.goto(base + "/admin/applications");
   await adminMfa.getByRole("heading", { name: "Verify your authenticator" }).waitFor();
   assert.equal(await adminMfa.getByRole("heading", { name: "Application Monitoring" }).count(), 0);
+  await adminMfa.getByRole("textbox", { name: "Authenticator code" }).fill("123456");
+  await adminMfa.getByRole("button", { name: "Verify code", exact: true }).click();
+  await adminMfa.getByRole("heading", { name: "Application Monitoring" }).waitFor();
   const moderated = { ...sampleJob, id: randomUUID(), title: "Moderation fixture" };
   mock.jobs.push(moderated);
   await admin.goto(base + "/admin/jobs?q=Moderation+fixture");

@@ -1,9 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import { ShieldCheck } from "lucide-react";
 import { controlClass } from "@/components/shared/Workspace";
 import { ActionFeedback } from "@/components/shared/ActionFeedback";
+import { CodeInput } from "@/components/auth/CodeInput";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -17,6 +17,7 @@ export function AdminMfa({ factors }: { factors: Factor[] }) {
   const [enrollment, setEnrollment] = useState<Enrollment>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [code, setCode] = useState("");
   const selectedFactor = enrollment?.id ?? factorId;
 
   async function enroll() {
@@ -39,10 +40,8 @@ export function AdminMfa({ factors }: { factors: Factor[] }) {
 
   async function verify(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const input = event.currentTarget.elements.namedItem("code");
-    if (!(input instanceof HTMLInputElement) || !/^\d{6}$/.test(input.value) || !selectedFactor) return;
-    const code = input.value;
-    input.value = "";
+    if (!/^\d{6}$/.test(code) || !selectedFactor || pending) return;
+    setCode("");
     setPending(true);
     setError("");
     try {
@@ -60,11 +59,9 @@ export function AdminMfa({ factors }: { factors: Factor[] }) {
   }
 
   return (
-    <section className="card max-w-xl space-y-4 border-t-4 border-t-blue-800" aria-labelledby="admin-mfa-heading" aria-busy={pending}>
-      <h2 id="admin-mfa-heading" className="flex items-center gap-2 text-xl font-bold"><ShieldCheck aria-hidden="true" className="shrink-0 text-blue-800" />Verify your authenticator</h2>
-      <p>Two-factor authentication is required to view monitoring data and manage accounts.</p>
+    <div className="mt-5 space-y-4" aria-busy={pending}>
       {!selectedFactor ? (
-        <button className="button primary" type="button" onClick={enroll} disabled={pending}>
+        <button className="button primary w-full" type="button" onClick={enroll} disabled={pending}>
           {pending ? "Setting up…" : "Set up an authenticator"}
         </button>
       ) : (
@@ -72,7 +69,7 @@ export function AdminMfa({ factors }: { factors: Factor[] }) {
           {enrollment ? (
             <div className="space-y-2">
               <p>Scan this code with your authenticator app, then enter the six-digit code it generates.</p>
-              <Image src={enrollment.qr} alt="Authenticator setup QR code" width={180} height={180} unoptimized />
+              <Image src={enrollment.qr} alt="Authenticator setup QR code" width={180} height={180} className="mx-auto h-auto max-w-full" unoptimized />
               <details className="break-all text-sm">
                 <summary className="cursor-pointer font-semibold">Enter a setup key instead</summary>
                 <p><code>{enrollment.secret}</code></p>
@@ -81,21 +78,18 @@ export function AdminMfa({ factors }: { factors: Factor[] }) {
           ) : factors.length > 1 && (
             <label className="grid gap-1 text-sm font-semibold">
               Authenticator
-              <select value={factorId} onChange={(event) => setFactorId(event.target.value)}
+              <select value={factorId} onChange={(event) => { setFactorId(event.target.value); setCode(""); setError(""); }}
                 className={controlClass} disabled={pending}>
                 {factors.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
               </select>
             </label>
           )}
-          <label className="grid gap-1 text-sm font-semibold">
-            Authenticator code
-            <input name="code" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
-              required disabled={pending} className="min-h-11 w-full max-w-xs rounded-lg border border-slate-300 px-3 py-2" />
-          </label>
-          <button className="button primary justify-self-start" disabled={pending}>{pending ? "Verifying…" : "Verify code"}</button>
+          <CodeInput id="authenticator-code" label="Authenticator code" code={code} onChange={setCode}
+            error={error || undefined} disabled={pending} />
+          <button className="button primary" disabled={pending}>{pending ? "Verifying…" : "Verify code"}</button>
         </form>
       )}
-      {error && <ActionFeedback error>{error}</ActionFeedback>}
-    </section>
+      {!selectedFactor && error && <ActionFeedback error>{error}</ActionFeedback>}
+    </div>
   );
 }
