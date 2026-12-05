@@ -39,3 +39,5 @@ npm run build
 Follow the [local verification guide](docs/authentication.md#local-verification) for Playwright and PGlite setup. The [release readiness report](docs/release-readiness.md) lists results, routes, functional scope, remaining limitations, and release gates. The [deployment runbook](docs/mvp-deployment.md) gives environment variables and the coordinated GitHub, Supabase, and Vercel release sequence.
 
 Semantic coverage is limited to supported English concepts. Compatibility percentages summarize available evidence. Gemini’s free tier is tested with fictional PDFs, and actual hosting, email delivery, and private downloads require an approved hosted smoke test. The company logo and office imagery are maintained under `public/`.
+
+See the [Phase 4 reliability and Chrome testing guide](docs/system-reliability.md).

@@ -13,7 +13,7 @@ import { z } from "zod";
 type Job = { id: string; title: string; published_at: string | null; closed_at: string | null;
   application_deadline: string | null; job_applications: { count: number }[] };
 type Application = { job_id: string; applicant_id: string; applicant_name: string; job_title: string; status: string; submitted_at: string;
-  screening_status: string | null; screening_started_at: string | null };
+  screening_status: string | null; screening_retry_at: string | null; screening_started_at: string | null };
 const count = z.number().int().nonnegative();
 const screeningTotals = z.object({ total: count, shortlisted: count, pending: count, processing: count,
   completed: count, ranked: count, recommended: count, manual_review: count });
@@ -47,7 +47,7 @@ async function Dashboard({ client, companyId, ready }: {
     ready ? client.rpc("employer_screening_totals", { target: companyId }) : null,
     client.from("jobs").select("id,title,published_at,closed_at,application_deadline,job_applications(count)")
       .eq("company_id", companyId).order("published_at", { ascending: false, nullsFirst: false }).order("id").limit(6).returns<Job[]>(),
-    ready ? client.from("job_applications").select("job_id,applicant_id,applicant_name,job_title,status,submitted_at,screening_status,screening_started_at,jobs!inner(company_id)")
+    ready ? client.from("job_applications").select("job_id,applicant_id,applicant_name,job_title,status,submitted_at,screening_status,screening_retry_at,screening_started_at,jobs!inner(company_id)")
       .eq("jobs.company_id", companyId).order("submitted_at", { ascending: false }).order("job_id").order("applicant_id").limit(6).returns<Application[]>() : null,
   ]);
   const totals = screeningTotals.safeParse(screening?.data).data;
@@ -73,7 +73,7 @@ async function Dashboard({ client, companyId, ready }: {
               <Link className="text-sm text-blue-800 underline" href={"/employer/jobs/" + item.job_id + "/candidates"}>{item.job_title}</Link>
               <p className="muted text-sm">{listingDate(item.submitted_at)}</p></div>
             <div><ApplicationStatus status={item.status} />
-              {item.screening_status && <p className="muted mt-1 text-xs">{screeningLabel(item.screening_status, item.screening_started_at ?? item.submitted_at)}</p>}
+              {item.screening_status && <p className="muted mt-1 text-xs">{screeningLabel(item.screening_status, item.screening_retry_at ?? item.screening_started_at ?? item.submitted_at)}</p>}
             </div>
           </li>)}</ul>
         ) : <p className="muted text-sm">Your recent applications will appear here.</p>}

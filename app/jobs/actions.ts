@@ -11,7 +11,7 @@ import type { ProfileFormState } from "@/lib/applicant/profile";
 
 import { employmentTypes, workArrangements } from "@/lib/jobs/metadata";
 import { featuredJobsTag } from "@/lib/jobs/featured";
-import { screenSubmittedResume, snapshotResume } from "@/lib/jobs/resume-screening";
+import { screenQueuedResume, snapshotResume } from "@/lib/jobs/resume-screening";
 
 const listing = z.object({
   responsibilities: z.string().trim().max(4000).optional(),
@@ -81,7 +81,7 @@ export async function applyForJob(id: string, employer: string, _: ProfileFormSt
   if (error) return { error: "Application could not be submitted. Check that the job is open and your personal information and resume are complete." };
   if (screen) after(async () => {
     try {
-      await screenSubmittedResume(client, user.id, id);
+      await screenQueuedResume(user.id, id);
     } catch {
       console.warn("Application screening was interrupted.");
     }
@@ -122,6 +122,18 @@ export async function withdrawScreening(id: string, _: ProfileFormState, data: F
   const client = await createClient();
   const { error } = await client.rpc("withdraw_resume_screening", { target: id });
   if (error) return { error: "Consent could not be withdrawn." };
+  revalidatePath("/applicant/applications");
+  return { saved: true };
+}
+
+export async function confirmScreeningSkill(job: string, applicant: string, _: ProfileFormState, data: FormData): Promise<ProfileFormState> {
+  await requireRole("employer");
+  const input = z.object({ skill: z.string().trim().min(1).max(80), reason: z.string().trim().min(1).max(1000) }).safeParse(Object.fromEntries(data));
+  if (!input.success || !z.uuid().safeParse(job).success || !z.uuid().safeParse(applicant).success) return { error: "Enter the verified skill and the reason for the correction." };
+  const client = await createClient();
+  const { error } = await client.rpc("confirm_screening_skill", { target: job, candidate: applicant, corrected_skill: input.data.skill, reason_text: input.data.reason });
+  if (error) return { error: error.code === "23505" ? "That skill already has evidence." : "The correction could not be applied." };
+  revalidatePath("/employer", "layout");
   revalidatePath("/applicant/applications");
   return { saved: true };
 }

@@ -25,7 +25,7 @@ let releaseScreening;
 const mock = createAuthMock({
   beforeRequest: (url) => {
     if (url.pathname === "/rest/v1/jobs") return pendingJobResponse;
-    if (url.pathname === "/rest/v1/rpc/finish_resume_screening") return pendingScreeningWrite;
+    if (url.pathname === "/rest/v1/rpc/settle_queued_screening") return pendingScreeningWrite;
   },
 });
 mock.server.listen(0, "127.0.0.1");
@@ -589,12 +589,12 @@ try {
   await quotaApplicant.getByRole("link", { name: "View application status" }).waitFor();
   const quotaApplication = mock.applications.find(({ applicant_id }) => applicant_id === quotaRecord.user.id);
   assert.ok(quotaApplication);
-  for (let attempt = 0; attempt < 30 && quotaApplication.screening_status !== "failed"; attempt++) {
+  for (let attempt = 0; attempt < 30 && quotaApplication.screening_status !== "pending"; attempt++) {
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
   assert.equal(quotaApplication.compatibility, null);
   await quotaApplicant.goto(base + "/applicant/applications");
-  await quotaApplicant.getByText("Screening unavailable · manual review", { exact: true }).filter({ visible: true }).waitFor();
+  await quotaApplicant.getByText("Pending screening", { exact: true }).filter({ visible: true }).waitFor();
   console.log("PASS: Gemini HTTP 429 leaves the submitted application visible and unranked");
   await guest.goto(base + "/jobs?q=Workshop&location=Manila&skill=spreadsheet+reporting&type=Full-time&arrangement=Hybrid");
   await guest.getByRole("link", { name: sampleJob.title }).waitFor();
@@ -663,8 +663,17 @@ try {
   pendingCandidate.screening_status = "completed";
   pendingCandidate.compatibility = { ...mock.applications[0].compatibility, version: "concept-v1-resume" };
   pendingCandidate.shared_qualifications = { skills: ["Communication"], education: [], experience: [] };
+  pendingCandidate.screening_correction = "My fictional résumé also mentions SQL reporting.";
   await filtered.getByText(/Rank 2.*Provisional/).waitFor({ timeout: 25_000 });
   await employer.getByRole("heading", { name: "Résumé screening summary" }).waitFor();
+  await filtered.getByRole("link", { name: /Unmatched Fixture/ }).click();
+  await employer.waitForURL((url) => url.searchParams.has("candidate"));
+  await employer.getByText("Verify a missing résumé skill", { exact: true }).click();
+  await employer.setViewportSize({ width: 320, height: 420 });
+  await employer.getByLabel("Evidence and correction reason").focus();
+  await employer.getByRole("button", { name: "Verify skill and update score" }).click({ trial: true });
+  await checkLayout(employer, "screening correction in shortened viewport");
+  await employer.setViewportSize({ width: 1440, height: 900 });
   await employer.screenshot({ path: join(screenshots, "screening-results-1440.png"), fullPage: true });
   console.log("PASS: Pending candidates refresh automatically, retain job-wide rank after filtering, and show provisional evidence");
   console.log(`PASS: ${checks} viewport checks. Screenshots: ${screenshots}`);

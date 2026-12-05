@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { reviewApplication } from "@/app/jobs/actions";
+import { confirmScreeningSkill, reviewApplication } from "@/app/jobs/actions";
+import { JobAction } from "@/components/jobs/JobAction";
 import { ConfirmedAction } from "@/components/shared/ConfirmedAction";
 import { CompatibilityBreakdown } from "@/components/jobs/CompatibilityBreakdown";
 import type { Compatibility } from "@/lib/jobs/compatibility";
@@ -18,13 +19,14 @@ type Qualifications = {
   headline: string | null; skills: string[];
   education: { credential: string; field_of_study: string | null; institution: string }[];
   certifications?: string[]; projects?: string[];
+  reviewed_skills?: string[];
   experience: { job_title: string | null; employer: string | null; start_date: string | null; end_date: string | null }[];
 };
 type Application = {
   job_id: string; applicant_id: string; applicant_name: string; job_title: string; contact_email: string; share_profile_resume: boolean;
   matched_skills: string[]; required_skill_count: number; status: string; submitted_at: string;
   shared_qualifications: Qualifications | null; compatibility: Compatibility | null; jobs: { required_skills: string[] };
-  screening_status: string | null; screening_started_at: string | null; screening_correction: string | null;
+  screening_status: string | null; screening_retry_at: string | null; screening_started_at: string | null; screening_correction: string | null;
 };
 
 export async function CandidateWorkspace({ jobId, shortlist = false, params }: {
@@ -51,7 +53,7 @@ export async function CandidateWorkspace({ jobId, shortlist = false, params }: {
   if (jobId && !selected) notFound();
   const href = jobId ? "/employer/jobs/" + jobId + "/candidates" : shortlist ? "/employer/shortlisted" : "/employer/candidates";
   let query = client.from("job_applications").select(
-    "job_id,applicant_id,applicant_name,job_title,contact_email,share_profile_resume,matched_skills,required_skill_count,status,submitted_at,shared_qualifications,compatibility,screening_status,screening_started_at,screening_correction,jobs!inner(company_id,required_skills)",
+    "job_id,applicant_id,applicant_name,job_title,contact_email,share_profile_resume,matched_skills,required_skill_count,status,submitted_at,shared_qualifications,compatibility,screening_status,screening_retry_at,screening_started_at,screening_correction,jobs!inner(company_id,required_skills)",
     { count: "exact" },
   ).eq("jobs.company_id", company.id);
   if (selected) query = query.eq("job_id", selected.id);
@@ -68,7 +70,8 @@ export async function CandidateWorkspace({ jobId, shortlist = false, params }: {
   }) : null;
   const rankRows = candidateRanks.safeParse(ranks?.data).data;
   const rankByApplicant = new Map(rankRows?.map(({ applicant_id, rank }) => [applicant_id, rank]));
-  const updatesPending = rows.some((row) => screeningInProgress(row.screening_status, row.screening_started_at ?? row.submitted_at));
+  const activeScreenings = rows.filter((row) => screeningInProgress(row.screening_status, row.screening_retry_at ?? row.screening_started_at ?? row.submitted_at));
+  const retryAt = activeScreenings.map((row) => row.screening_retry_at ?? "").sort()[0] || undefined;
   const rowKey = (row: Application) => row.job_id + "_" + row.applicant_id;
   const selectedCandidate = rows.find((row) => rowKey(row) === params.candidate);
   const candidate = selectedCandidate ?? rows[0];
@@ -77,7 +80,7 @@ export async function CandidateWorkspace({ jobId, shortlist = false, params }: {
   });
   const heading = jobId && selected ? "Candidates for " + selected.title : title;
   return <>
-    {updatesPending && <ScreeningRefresh />}
+    {activeScreenings.length > 0 && <ScreeningRefresh retryAt={retryAt} />}
     <PageHeading title={heading} description={selected ? selected.location + " · Rank reflects all scored applications for this job. Applications without a score follow."
       : "Review applications across your company’s listings."}
       actions={<Link className="button outline" href="/employer/jobs">Manage jobs</Link>} />
@@ -109,7 +112,7 @@ export async function CandidateWorkspace({ jobId, shortlist = false, params }: {
                     {row.compatibility.score}% match{row.compatibility.version === "concept-v1-resume" && " · Provisional"}
                     {row.compatibility.recommended && <span className="block text-emerald-800">Shortlist recommendation</span>}
                   </span> : <span className="muted block text-xs">Unranked</span>}
-                  {row.screening_status && <span className="muted block text-xs">{screeningLabel(row.screening_status, row.screening_started_at ?? row.submitted_at)}</span>}
+                  {row.screening_status && <span className="muted block text-xs">{screeningLabel(row.screening_status, row.screening_retry_at ?? row.screening_started_at ?? row.submitted_at)}</span>}
                 </span>
               </Link>
             </li>)}
@@ -142,9 +145,16 @@ function Candidate({ row, rank }: { row: Application; rank?: number }) {
       </div>
       <ApplicationStatus status={row.status} />
     </div>
-    {row.screening_status && <p className="muted text-sm">{screeningLabel(row.screening_status, row.screening_started_at ?? row.submitted_at)}
+    {row.screening_status && <p className="muted text-sm">{screeningLabel(row.screening_status, row.screening_retry_at ?? row.screening_started_at ?? row.submitted_at)}
       {row.screening_status === "completed" && " · AI-extracted qualifications are provisional"}</p>}
     {row.screening_correction && <p className="whitespace-pre-wrap break-words text-sm"><strong>Applicant-reported correction</strong> {row.screening_correction}</p>}
+    {row.screening_correction && row.compatibility?.version === "concept-v1-resume" && <details className="space-y-2 text-sm">
+      <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-blue-800">Verify a missing résumé skill</summary>
+      <JobAction action={confirmScreeningSkill.bind(null, row.job_id, row.applicant_id)} label="Verify skill and update score" success="Score revised.">
+        <label className="grid gap-1">Skill shown in the submitted PDF<input name="skill" required maxLength={80} className={controlClass} /></label>
+        <label className="grid gap-1">Evidence and correction reason<textarea name="reason" required maxLength={1000} className={controlClass} /></label>
+      </JobAction>
+    </details>}
     {row.screening_status === "completed" && qualifications && <section className="space-y-2 rounded-md bg-slate-50 p-3 text-sm">
       <h3 className="font-semibold">Résumé screening summary</h3>
       <p className="muted">AI-extracted from the submitted PDF. Review the résumé to verify these qualifications.</p>
@@ -170,6 +180,7 @@ function Candidate({ row, rank }: { row: Application; rank?: number }) {
           <li key={index}>{[item.job_title, item.employer, item.start_date && `${item.start_date.slice(0, 4)}–${item.end_date?.slice(0, 4) ?? "end date unspecified"}`].filter(Boolean).join(" · ")}</li>)}</ul> : "No work experience listed"}</dd></div>
         {!!qualifications.certifications?.length && <div><dt className="font-bold">Certifications</dt><dd>{qualifications.certifications.join(", ")}</dd></div>}
         {!!qualifications.projects?.length && <div><dt className="font-bold">Projects</dt><dd>{qualifications.projects.join(", ")}</dd></div>}
+        {!!qualifications.reviewed_skills?.length && <div><dt className="font-bold">Employer-reviewed corrections</dt><dd>{qualifications.reviewed_skills.join(", ")}</dd></div>}
       </dl> : <p className="muted text-sm">This application did not include additional profile qualifications.</p>}
     </details>
     {row.share_profile_resume && <div className="flex flex-wrap gap-2">

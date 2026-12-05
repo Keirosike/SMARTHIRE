@@ -13,10 +13,10 @@ import type { Compatibility } from "@/lib/jobs/compatibility";
 
 const pageSize = 12;
 
-function Screening({ item }: { item: { job_id: string; screening_status: string | null; screening_started_at: string | null;
+function Screening({ item }: { item: { job_id: string; screening_status: string | null; screening_retry_at: string | null; screening_started_at: string | null;
   screening_correction: string | null; submitted_at: string; shared_qualifications: { skills?: string[] } | null;
   compatibility: Compatibility | null } }) {
-  const label = screeningLabel(item.screening_status, item.screening_started_at ?? item.submitted_at);
+  const label = screeningLabel(item.screening_status, item.screening_retry_at ?? item.screening_started_at ?? item.submitted_at);
   if (!label) return null;
   return <div className="grid max-w-full gap-2 text-sm">
     <p>{label}</p>
@@ -46,14 +46,16 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
   const page = pageParam(params.page);
   const { user } = await requireRole("applicant");
   const client = await createClient();
-  let request = client.from("job_applications").select("job_id, status, job_title, company_name, submitted_at, screening_status, screening_started_at, screening_correction, shared_qualifications, compatibility").eq("applicant_id", user.id);
+  let request = client.from("job_applications").select("job_id, status, job_title, company_name, submitted_at, screening_status, screening_retry_at, screening_started_at, screening_correction, shared_qualifications, compatibility").eq("applicant_id", user.id);
   if (query) request = request.or(["job_title", "company_name"].map((field) => field + ".ilike." + patternParam(query)).join(","));
   if (status) request = request.eq("status", status);
   const offset = (page - 1) * pageSize;
   const { data, error } = await request.order("submitted_at", { ascending: false }).order("job_id").range(offset, offset + pageSize);
+  const activeScreenings = data?.slice(0, pageSize).filter((item) => screeningInProgress(item.screening_status, item.screening_retry_at ?? item.screening_started_at ?? item.submitted_at)) ?? [];
+  const retryAt = activeScreenings.map((item) => item.screening_retry_at ?? "").sort()[0] || undefined;
   const href = (next: number) => "/applicant/applications?" + new URLSearchParams({ q: query, status, page: String(next) });
   return <main className="wrap max-w-5xl space-y-4 py-7">
-    {data?.slice(0, pageSize).some((item) => screeningInProgress(item.screening_status, item.screening_started_at ?? item.submitted_at)) && <ScreeningRefresh />}
+    {activeScreenings.length > 0 && <ScreeningRefresh retryAt={retryAt} />}
     <PageHeading title="My applications" description="Search and track the jobs you’ve applied for."
       actions={<Link className="button primary" href="/jobs">Find jobs</Link>} />
     <Panel>

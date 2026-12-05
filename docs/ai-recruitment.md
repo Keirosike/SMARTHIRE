@@ -1,5 +1,7 @@
 # AI recruitment intelligence
 
+Phase 4 extends the earlier screening architecture described below with a schedule-callable database queue, bounded retry recovery, and Employer-verified missing-skill revisions. See the [current reliability and release guide](system-reliability.md).
+
 ## Phase 3 · Employer screening workspace
 
 The company owner sees pending, active, completed, scored, recommended and manual-review application totals. A single scoped database call returns these values from stored application rows. Applying or restoring a filter leaves job-wide rank unchanged. Rank is ordered by stored score, submission time and Applicant UUID, and unscorable applications receive no rank number. The Employer can still open and act on those applications.

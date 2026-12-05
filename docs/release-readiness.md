@@ -1,5 +1,7 @@
 # SmartHire MVP release readiness
 
+Phase 4 supersedes the earlier migration snapshots below. The linked history is current through `20261205000400`. The read-only dry run identified `20261205000500_screening_reliability.sql` as pending. Hosted scheduling, authenticated Preview and production promotion remain unverified. [Phase 4 implementation and release gates](system-reliability.md)
+
 ## Phase 3 release status
 
 The local candidate includes mandatory onboarding, consented automated PDF screening, and the Employer screening workspace. On December 5, 2026 the linked production project reported all versions through `20261205000200`. The read-only dry run identified `20261205000300_mandatory_applicant_onboarding.sql` and `20261205000400_employer_screening_workspace.sql` as pending. Hosted authentication, private Storage, processing, and full recruitment verification remain prerequisites for production promotion. [Phase 3 verification and evidence](phase-3-release-verification.md)

@@ -255,18 +255,19 @@ export function createAuthMock({ beforeRequest } = {}) {
         closed_at: null });
       return respond(id);
     }
-    if (url.pathname === "/rest/v1/rpc/claim_resume_screening") {
+    if (url.pathname === "/rest/v1/rpc/claim_queued_screening") {
       if (req.headers.apikey !== "sb_secret_mock") return fail("42501", 403);
-      const row = applications.find(({ job_id, applicant_id }) => job_id === body.target && applicant_id === body.candidate);
+      const row = applications.find(({ job_id, applicant_id }) => job_id === body.requested_job && applicant_id === body.requested_candidate);
       if (row?.screening_status !== "pending") return respond(null);
       row.screening_status = "processing";
-      return respond({ version: row.submitted_resume_version, cached: null });
+      return respond({ applicant: row.applicant_id, version: row.submitted_resume_version, cached: null });
     }
-    if (url.pathname === "/rest/v1/rpc/finish_resume_screening") {
+    if (url.pathname === "/rest/v1/rpc/reserve_screening_request") return req.headers.apikey === "sb_secret_mock" ? respond("allowed") : fail("42501", 403);
+    if (url.pathname === "/rest/v1/rpc/settle_queued_screening") {
       if (req.headers.apikey !== "sb_secret_mock") return fail("42501", 403);
       for (const row of applications.filter((item) => item.applicant_id === body.candidate && item.submitted_resume_version === body.version_key && item.screening_status === "processing")) {
         const result = body.extracted;
-        row.screening_status = result ? "completed" : "failed";
+        row.screening_status = result ? "completed" : body.outcome === "provider_quota" ? "pending" : "failed";
         row.shared_qualifications = result ? { ...result, skills: result.skills.map(({ name }) => name) } : null;
         row.compatibility = result && row.ranking_consent
           ? { ...fixtureCompatibility(jobs.find(({ id }) => id === row.job_id), result.skills), version: "concept-v1-resume" } : null;
