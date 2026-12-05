@@ -2,6 +2,7 @@
 
 import { revalidatePath, revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth/session";
 import { getEmployerCompany } from "@/lib/employer/server";
@@ -10,6 +11,7 @@ import type { ProfileFormState } from "@/lib/applicant/profile";
 
 import { employmentTypes, workArrangements } from "@/lib/jobs/metadata";
 import { featuredJobsTag } from "@/lib/jobs/featured";
+import { screenSubmittedResume, snapshotResume } from "@/lib/jobs/resume-screening";
 
 const listing = z.object({
   responsibilities: z.string().trim().max(4000).optional(),
@@ -59,16 +61,30 @@ export async function publishDraft(id: string): Promise<ProfileFormState> {
 }
 
 export async function applyForJob(id: string, employer: string, _: ProfileFormState, data: FormData): Promise<ProfileFormState> {
-  await requireRole("applicant");
+  const { user } = await requireRole("applicant");
   if (!z.uuid().safeParse(id).success || !z.uuid().safeParse(employer).success || data.get("consent") !== "on") {
     return { error: "Confirm what you want to share before applying." };
   }
   const client = await createClient();
-  const { error } = await client.rpc("submit_scored_application", {
-    target: id, employer, share_resume: true, share_qualifications: data.get("share_qualifications") === "on",
+  const { data: existing, error: lookupError } = await client.from("job_applications").select("job_id")
+    .eq("job_id", id).eq("applicant_id", user.id).maybeSingle();
+  if (existing) return { error: "You already applied for this job." };
+  if (lookupError) return { error: "Application eligibility could not be checked. Try again." };
+  const version = await snapshotResume(client, user.id).catch(() => null);
+  if (!version) return { error: "Your resume could not be saved with this application. Check that your profile has a readable PDF and try again." };
+  const screen = process.env.SMARTHIRE_FICTIONAL_SCREENING === "1" && data.get("screen_resume") === "on";
+  const { error } = await client.rpc("submit_resume_application", {
+    target: id, employer, version, share_resume: true, screen, rank: screen && data.get("rank_resume") === "on",
   });
   if (error?.code === "23505") return { error: "You already applied for this job." };
-  if (error) return { error: "Application could not be submitted. Check that the job is open and your profile has a display name and resume." };
+  if (error) return { error: "Application could not be submitted. Check that the job is open and your personal information and resume are complete." };
+  if (screen) after(async () => {
+    try {
+      await screenSubmittedResume(client, user.id, id);
+    } catch {
+      console.warn("Application screening was interrupted.");
+    }
+  });
   revalidatePath("/jobs");
   revalidatePath("/jobs/" + id);
   revalidatePath("/applicant/applications");
@@ -85,6 +101,27 @@ export async function closeJob(id: string): Promise<ProfileFormState> {
   revalidatePath("/jobs");
   revalidatePath("/jobs/" + id);
   revalidatePath("/employer", "layout");
+  return { saved: true };
+}
+
+export async function reportScreeningCorrection(id: string, _: ProfileFormState, data: FormData): Promise<ProfileFormState> {
+  await requireRole("applicant");
+  const correction = z.string().trim().min(1).max(1000).safeParse(data.get("correction"));
+  if (!z.uuid().safeParse(id).success || !correction.success) return { error: "Describe the correction in 1 to 1,000 characters." };
+  const client = await createClient();
+  const { error } = await client.rpc("report_screening_correction", { target: id, correction: correction.data });
+  if (error) return { error: "The correction could not be sent." };
+  revalidatePath("/applicant/applications");
+  return { saved: true };
+}
+
+export async function withdrawScreening(id: string, _: ProfileFormState, data: FormData): Promise<ProfileFormState> {
+  await requireRole("applicant");
+  if (!z.uuid().safeParse(id).success || data.get("confirm") !== "on") return { error: "Confirm withdrawal to continue." };
+  const client = await createClient();
+  const { error } = await client.rpc("withdraw_resume_screening", { target: id });
+  if (error) return { error: "Consent could not be withdrawn." };
+  revalidatePath("/applicant/applications");
   return { saved: true };
 }
 

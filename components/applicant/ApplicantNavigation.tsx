@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
-import { Briefcase, ClipboardList, House, Menu, Sparkles, UserRound, X } from "lucide-react";
+import { Briefcase, ClipboardList, House, Menu, UserRound, X } from "lucide-react";
 import { Logo } from "@/components/shared/Logo";
 import { WorkspaceNavigation } from "@/components/shared/WorkspaceNavigation";
 
@@ -11,7 +11,6 @@ const links = [
   ["/applicant", "Home", House],
   ["/jobs", "Find Jobs", Briefcase],
   ["/applicant/applications", "My Applications", ClipboardList],
-  ["/applicant/resume-analysis", "AI Resume Analysis", Sparkles],
   ["/applicant/profile", "My Profile", UserRound],
 ] as const;
 

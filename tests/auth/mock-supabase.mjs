@@ -123,10 +123,10 @@ export function createAuthMock({ beforeRequest } = {}) {
     const recruiting = (record) => Boolean(complete(record) && record.profile.account_status === "active" &&
       record.profile.role === "employer" && record.user.email_confirmed_at);
     const companyOwner = (id) => profiles.find((profile) => profile.company?.id === id);
-    const fixtureCompatibility = (job) => {
+    const fixtureCompatibility = (job, skills = current.entries.skills) => {
       const breakdown = job.required_skills.map((requirement) => {
         const normalize = (value) => value.toLowerCase().replace(/^microsoft /, "");
-        const skill = current.entries.skills.find(({ name }) => normalize(name) === normalize(requirement));
+        const skill = skills.find(({ name }) => normalize(name) === normalize(requirement));
         return { requirement, kind: "skill", weight: 4, credit: Number(!!skill), source: skill ? "skill" : null,
           category: skill ? skill.name.toLowerCase() === requirement.toLowerCase() ? "exact" : "equivalent" : "missing" };
       });
@@ -220,14 +220,38 @@ export function createAuthMock({ beforeRequest } = {}) {
         closed_at: null });
       return respond(id);
     }
-    if (["/rest/v1/rpc/apply_with_profile_resume", "/rest/v1/rpc/submit_recruitment_application", "/rest/v1/rpc/submit_scored_application"].includes(url.pathname)) {
+    if (url.pathname === "/rest/v1/rpc/claim_resume_screening") {
+      if (req.headers.apikey !== "sb_secret_mock") return fail("42501", 403);
+      const row = applications.find(({ job_id, applicant_id }) => job_id === body.target && applicant_id === body.candidate);
+      if (row?.screening_status !== "pending") return respond(null);
+      row.screening_status = "processing";
+      return respond({ version: row.submitted_resume_version, cached: null });
+    }
+    if (url.pathname === "/rest/v1/rpc/finish_resume_screening") {
+      if (req.headers.apikey !== "sb_secret_mock") return fail("42501", 403);
+      for (const row of applications.filter((item) => item.applicant_id === body.candidate && item.submitted_resume_version === body.version_key && item.screening_status === "processing")) {
+        const result = body.extracted;
+        row.screening_status = result ? "completed" : "failed";
+        row.shared_qualifications = result ? { ...result, skills: result.skills.map(({ name }) => name) } : null;
+        row.compatibility = result && row.ranking_consent
+          ? { ...fixtureCompatibility(jobs.find(({ id }) => id === row.job_id), result.skills), version: "concept-v1-resume" } : null;
+      }
+      return respond(null);
+    }
+    if (["/rest/v1/rpc/apply_with_profile_resume", "/rest/v1/rpc/submit_recruitment_application", "/rest/v1/rpc/submit_scored_application", "/rest/v1/rpc/submit_resume_application"].includes(url.pathname)) {
+      const versioned = url.pathname.endsWith("/submit_resume_application");
       const job = jobs.find(({ id, closed_at }) => id === body.target && !closed_at);
-      if (!isApplicant || !body.share_resume || !resumes.has(current.user.id + "/resume.pdf") || !job || body.employer !== job.company_id || !job.published_at || !recruiting(companyOwner(job.company_id))) return fail("42501", 403);
+      if (!isApplicant || !(versioned ? resumes.has(current.user.id + "/applications/" + body.version + ".pdf") : body.share_resume)
+        || !resumes.has(current.user.id + "/resume.pdf") || !job || body.employer !== job.company_id || !job.published_at || !recruiting(companyOwner(job.company_id))) return fail("42501", 403);
       if (expired(job)) return fail("22023");
       if (applications.some((row) => row.job_id === job.id && row.applicant_id === current.user.id)) return fail("23505", 409);
       applications.push({ job_id: job.id, applicant_id: current.user.id, applicant_name: current.profile.display_name,
         contact_email: current.user.email, job_title: job.title, company_name: job.company_name, share_profile_resume: true,
-        matched_skills: job.required_skills.filter((skill) => current.entries.skills.some(({ name }) =>
+        submitted_resume_version: versioned ? body.version : null,
+        screening_status: versioned ? body.screen ? "pending" : "not_authorized" : null,
+        screening_consent: versioned && body.screen,
+        ranking_consent: versioned && body.screen && body.rank,
+        matched_skills: versioned ? [] : job.required_skills.filter((skill) => current.entries.skills.some(({ name }) =>
           name.toLowerCase().replace(/^microsoft /, "") === skill.toLowerCase().replace(/^microsoft /, ""))),
         required_skill_count: job.required_skills.length, status: "submitted", submitted_at: new Date().toISOString(),
         compatibility: body.share_qualifications ? fixtureCompatibility(job) : null,
@@ -264,7 +288,7 @@ export function createAuthMock({ beforeRequest } = {}) {
       const visible = applications.filter((row) => ((req.method === "GET" && isApplicant && row.applicant_id === current.user.id) ||
         (recruiting(current) && jobs.some(({ id, company_id }) => id === row.job_id && company_id === current.company?.id)))
         && (!url.searchParams.has("share_profile_resume") || row.share_profile_resume)
-        && ["job_id", "applicant_id", "status"].every((key) => !url.searchParams.has(key) || url.searchParams.get(key) === `eq.${row[key]}`)
+        && ["job_id", "applicant_id", "status", "screening_status", "screening_consent", "submitted_resume_version"].every((key) => !url.searchParams.has(key) || url.searchParams.get(key) === `eq.${row[key]}`)
         && (!url.searchParams.has("jobs.company_id") || jobs.some((job) => job.id === row.job_id && url.searchParams.get("jobs.company_id") === `eq.${job.company_id}`))
         && textFilters(url, row));
       if (req.method === "PATCH") visible.forEach((row) => { row.status = body.status; });

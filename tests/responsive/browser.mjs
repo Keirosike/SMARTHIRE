@@ -41,6 +41,7 @@ const worker = spawn(process.execPath, [require.resolve("next/dist/bin/next"), "
     AUTH_RECOVERY_SECRET: "mock-only-recovery-secret-32-characters",
     GEMINI_API_KEY: "gemini_fixture_key",
     GEMINI_MODEL: "gemini-fixture",
+    SMARTHIRE_FICTIONAL_SCREENING: "1",
     NODE_OPTIONS: [process.env.NODE_OPTIONS, "--import=" + new URL("../auth/mock-gemini.mjs", import.meta.url)].filter(Boolean).join(" "),
     NEXT_TELEMETRY_DISABLED: "1",
     APP_ORIGIN: base,
@@ -143,14 +144,7 @@ try {
     assert.deepEqual(await download.body(), mock.resumes.get(applicantRecord.user.id + "/resume.pdf"));
     console.log("PASS: Vercel resume upload limit and streamed private download");
   }
-  const analysisRoute = base + "/applicant/resume/analysis";
-  assert.equal((await guest.request.post(analysisRoute, { headers: { origin: base } })).status(), 403);
-  assert.equal((await applicant.request.post(analysisRoute, { headers: { origin: base } })).status(), 400);
-  const applicantResume = applicantRecord.user.id + "/resume.pdf";
-  const validResume = mock.resumes.get(applicantResume);
-  mock.resumes.set(applicantResume, Buffer.from("not a PDF"));
-  assert.equal((await applicant.request.post(analysisRoute, { headers: { origin: base, "X-Resume-Analysis-Consent": "1" } })).status(), 422);
-  mock.resumes.set(applicantResume, validResume);
+  const validResume = mock.resumes.get(applicantRecord.user.id + "/resume.pdf");
   const employerRecord = mock.accounts.get(emailFor("employer"));
   employerRecord.company = { id: randomUUID(), owner_profile_id: employerRecord.user.id, name: "Sample Company",
     industry: "Professional services", description: "A local employer.", company_size: "1–10", company_type: "Sole proprietorship",
@@ -233,7 +227,7 @@ try {
     [applicant, "/applicant/profile#experience", "Work experience", "applicant-experience", []],
     [applicant, "/applicant/profile#skills", "Skills", "applicant-skills", []],
     [applicant, "/applicant/profile/setup", "Guided profile setup", "applicant-setup", []],
-    [applicant, "/applicant/resume-analysis", "AI resume analysis", "applicant-resume", [390]],
+    [applicant, "/applicant/profile#resume", "My profile", "applicant-resume", [390]],
     [applicant, "/applicant/settings", "Account settings", "applicant-settings", []],
     [applicant, "/employer-registration", "Employer access", "employer-request", []],
     [applicant, "/applicant/applications", "My applications", "applications", [390]],
@@ -408,18 +402,8 @@ try {
       const download = await page.request.get(base + "/applicant/resume");
       assert.equal(download.status(), 200);
       assert.deepEqual(await download.body(), validResume);
-      await page.getByText("Get AI resume feedback", { exact: true }).click();
-      await page.getByRole("checkbox", { name: /send it to Google Gemini/ }).check();
-      await page.getByRole("button", { name: "Analyze resume" }).click();
-      await page.getByRole("alert").filter({ hasText: "rate limit" }).waitFor();
-      await page.getByRole("button", { name: "Analyze resume" }).click();
-      await page.getByRole("alert").filter({ hasText: "invalid analysis" }).waitFor();
-      await page.getByRole("button", { name: "Analyze resume" }).click();
-      await page.getByText(/Describe your workshop responsibilities/).waitFor();
+      assert.equal(await page.getByRole("button", { name: "Analyze resume" }).count(), 0);
       applicantRecord.resumeDownloadDenied = false;
-      await page.getByText("Fictional Technical School", { exact: true }).click();
-      assert.equal(await page.getByLabel("Start date", { exact: true }).filter({ visible: true }).inputValue(), "");
-      await page.getByText("Workshop assistant", { exact: true }).click();
     }
     if (name === "mfa-setup") await page.getByRole("button", { name: "Set up an authenticator" }).click();
     if (name === "mfa" || name === "mfa-setup") {
@@ -473,7 +457,9 @@ try {
       if (name === "applicant-home" && width < 1024) {
         const toggle = page.getByRole("button", { name: "Open workspace menu" });
         await toggle.press("Enter");
-        await page.getByRole("navigation", { name: "Applicant navigation" }).getByRole("link", { name: "AI Resume Analysis" }).waitFor();
+        const navigation = page.getByRole("navigation", { name: "Applicant navigation" });
+        await navigation.getByRole("link", { name: "My Applications" }).waitFor();
+        assert.equal(await navigation.getByRole("link", { name: "AI Resume Analysis" }).count(), 0);
         await page.keyboard.press("Escape");
         assert.equal(await toggle.evaluate((element) => element === document.activeElement), true);
       }
@@ -524,38 +510,28 @@ try {
       })).violations.map(({ id, nodes }) => [id, nodes.map(({ target }) => target)]));
       assert.deepEqual(violations, [], `Accessibility findings on ${name}`);
     }
-    if (name === "applicant-resume") {
-      assert.equal(applicantRecord.entries.skills.some(({ name }) => name === "Communication"), false);
-      const extracted = page.getByRole("group", { name: "Review extracted skills" });
-      await extracted.getByText("Communication", { exact: true }).click();
-      assert.equal(await extracted.getByRole("checkbox", { name: "Communication" }).isChecked(), true);
-      await page.locator("#resume").getByRole("button", { name: "Add selected skills" }).click();
-      await extracted.waitFor({ state: "detached" });
-      assert.equal(applicantRecord.entries.skills.some(({ name }) => name === "Communication"), true);
-      assert.equal(applicantRecord.entries.experience.length, 0);
-      await page.getByRole("button", { name: "Approve and save experience" }).click();
-      await page.getByText("Saved.", { exact: true }).waitFor();
-      assert.equal(applicantRecord.entries.experience[0].job_title, "Workshop assistant");
-      const education = page.locator("details").filter({ has: page.locator("summary").filter({ hasText: /^Fictional Technical School$/ }) }).last();
-      await education.getByLabel("Start date", { exact: true }).fill("2023-08-01");
-      await education.getByRole("button", { name: "Approve and save education" }).click();
-      await education.getByText("Saved.", { exact: true }).waitFor();
-      assert.ok(applicantRecord.entries.education.some(({ institution }) => institution === "Fictional Technical School"));
-    }
     console.log(`PASS: ${name} at all ${widths.length} widths`);
   }
   await open(applicant, "/jobs/" + sampleJob.id, sampleJob.title);
-  await applicant.getByText("50% compatibility", { exact: true }).waitFor();
-  await applicant.getByRole("checkbox", { name: /Share my current profile resume/ }).check();
-  await applicant.getByRole("checkbox", { name: /Also share my professional headline/ }).check();
+  await applicant.getByText("0% compatibility", { exact: true }).waitFor();
+  await applicant.getByRole("checkbox", { name: /Share this PDF/ }).check();
+  await applicant.getByRole("checkbox", { name: /I agree to send it to Google Gemini/ }).check();
+  await applicant.getByRole("checkbox", { name: /score and rank/ }).check();
   await applicant.getByRole("button", { name: "Apply now" }).click();
   await applicant.getByRole("link", { name: "View application status" }).waitFor();
-  assert.deepEqual(mock.applications.find(({ applicant_id }) => applicant_id === applicantRecord.user.id)?.matched_skills, ["communication"]);
+  const submitted = mock.applications.find(({ applicant_id }) => applicant_id === applicantRecord.user.id);
+  assert.ok(submitted?.submitted_resume_version);
+  for (let attempt = 0; attempt < 30 && submitted.screening_status !== "completed"; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  assert.deepEqual(mock.resumes.get(applicantRecord.user.id + "/applications/" + submitted.submitted_resume_version + ".pdf"), validResume);
+  await applicant.goto(base + "/applicant/applications");
+  await applicant.getByText("Screening completed", { exact: true }).filter({ visible: true }).waitFor();
   assert.equal(mock.applications.find(({ applicant_id }) => applicant_id === applicantRecord.user.id)?.compatibility.score, 50);
   const duplicateSession = mock.createSession(applicantRecord);
-  const duplicate = await fetch(api + "/rest/v1/rpc/submit_scored_application", {
+  const duplicate = await fetch(api + "/rest/v1/rpc/submit_resume_application", {
     method: "POST", headers: { Authorization: "Bearer " + duplicateSession.access_token, "Content-Type": "application/json" },
-    body: JSON.stringify({ target: sampleJob.id, employer: sampleJob.company_id, share_resume: true, share_qualifications: true }),
+    body: JSON.stringify({ target: sampleJob.id, employer: sampleJob.company_id, version: submitted.submitted_resume_version, share_resume: true, screen: true, rank: true }),
   });
   assert.equal((await duplicate.json()).code, "23505");
   await guest.goto(base + "/jobs?q=Workshop&location=Manila&skill=spreadsheet+reporting&type=Full-time&arrangement=Hybrid");
@@ -613,7 +589,7 @@ try {
   await guest.getByText("This page could not be found.", { exact: true }).waitFor();
   console.log("PASS: Nested route guards, Admin MFA, ranked candidates and confirmed moderation");
   console.log("PASS: Job filters, application filters, and keyboard resume dialog");
-  console.log("PASS: Applicant-confirmed resume skills contribute to recruitment matching");
+  console.log("PASS: Automatic fictional PDF screening, ranking consent, and duplicate application prevention");
   console.log(`PASS: ${checks} viewport checks. Screenshots: ${screenshots}`);
 } catch (error) {
   console.error(logs.slice(-3500));

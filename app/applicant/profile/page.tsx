@@ -45,7 +45,6 @@ export default async function Page() {
           <EntrySection kind="education" entries={education.data ?? []} compact />
           <EntrySection kind="experience" entries={experience.data ?? []} noWorkExperience={person?.no_work_experience} compact />
           <ResumeSection hasResume={hasResume} storageAvailable={!storage.error} uploadMaxBytes={resumeUploadMaxBytes} />
-          <Link className="button outline" href="/applicant/resume-analysis">Open AI resume analysis</Link>
         </div>
       </div>}
   </main>;

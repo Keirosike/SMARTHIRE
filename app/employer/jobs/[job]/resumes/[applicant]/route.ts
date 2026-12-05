@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { resumePath, resumeWriter } from "@/lib/applicant/resume-storage";
+import { resumePath, resumeWriter, submittedResumePath } from "@/lib/applicant/resume-storage";
 import { hasPdfHeader, resumeMimeType } from "@/lib/applicant/resume-validation";
 import { getAccount } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
@@ -19,10 +19,13 @@ export async function GET(_: Request, { params }: { params: Promise<{ job: strin
   const account = await getAccount(client);
   if (account.status !== "active" || account.role !== "employer") return unavailable();
   // Application RLS authorizes the company's current owner. Only explicit resume consent permits this read.
-  const { data } = await client.from("job_applications").select("applicant_id")
+  const { data } = await client.from("job_applications").select("applicant_id, submitted_resume_version")
     .eq("job_id", job).eq("applicant_id", applicant).eq("share_profile_resume", true).maybeSingle();
   if (!data) return unavailable();
-  const stored = await resumeWriter()?.download(resumePath(data.applicant_id), undefined, { cache: "no-store" });
+  const version = data.submitted_resume_version;
+  if (version && !/^[a-f0-9]{64}$/.test(version)) return unavailable();
+  const path = version ? submittedResumePath(data.applicant_id, version) : resumePath(data.applicant_id);
+  const stored = await resumeWriter()?.download(path, undefined, { cache: "no-store" });
   if (!stored?.data || !await hasPdfHeader(stored.data)) return unavailable();
   return new Response(stored.data.stream(), { headers: {
     ...headers, "Content-Type": resumeMimeType, "Content-Disposition": 'inline; filename="profile-resume.pdf"',

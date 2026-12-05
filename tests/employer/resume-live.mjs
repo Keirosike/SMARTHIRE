@@ -1,9 +1,10 @@
 import { PDFDocument } from "pdf-lib";
-import { resumeInstructions, resumeResponseSchema, validateResumeAnalysis } from "../../lib/applicant/resume-analysis.ts";
+import { recruitmentInstructions, recruitmentSchema, validateRecruitmentExtraction, resumeInstructions, resumeResponseSchema, validateResumeAnalysis } from "../../lib/applicant/resume-analysis.ts";
 
 const key = process.env.GEMINI_API_KEY?.trim();
 const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.1-flash-lite";
 if (!key || !/^gemini-[a-z0-9.-]+$/i.test(model)) throw new Error("Configure a Gemini model and server API key.");
+const automatic = process.argv.includes("--automatic");
 
 const fixtures = [
   {
@@ -12,6 +13,7 @@ const fixtures = [
       "FICTIONAL TEST RESUME", "Skills: Microsoft Excel and SQL.",
       "Education: Sample Technical Institute, Diploma in Information Technology", "2021-08-01 to 2023-06-30.",
       "Experience: Fictional Workshop, Reporting Assistant", "2023-07-01 to 2025-01-31. Built SQL reports and Excel reporting tables.",
+      "Certification: Sample Data Literacy Certificate.", "Project: Fictional Stock Tracker built using SQL.",
     ],
     check: (result) => ({
       skills: result.skills.some(({ name }) => /excel/i.test(name)) && result.skills.some(({ name }) => /sql/i.test(name)),
@@ -22,7 +24,8 @@ const fixtures = [
         && /reporting assistant/i.test(entry.job_title ?? "") && /sql/i.test(entry.description ?? "")
         && entry.start_date === "2023-07-01" && entry.end_date === "2025-01-31"),
       evidence: [...result.skills, ...result.education, ...result.experience].every((entry) => !!entry.evidence),
-      feedback: result.feedback.length > 0,
+      ...(automatic ? { certification: result.certifications.some(({ name }) => /data literacy/i.test(name)),
+        project: result.projects.some(({ name }) => /stock tracker/i.test(name)) } : { feedback: result.feedback.length > 0 }),
     }),
   },
   {
@@ -50,10 +53,10 @@ for (const fixture of fixtures) {
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },
       signal: AbortSignal.timeout(35000),
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: resumeInstructions }] },
+        systemInstruction: { parts: [{ text: automatic ? recruitmentInstructions : resumeInstructions }] },
         contents: [{ parts: [{ text: "Extract the evidenced qualifications." },
           { inlineData: { mimeType: "application/pdf", data: Buffer.from(await document.save()).toString("base64") } }] }],
-        generationConfig: { maxOutputTokens: 4800, responseMimeType: "application/json", responseJsonSchema: resumeResponseSchema },
+        generationConfig: { maxOutputTokens: 4800, responseMimeType: "application/json", responseJsonSchema: automatic ? recruitmentSchema : resumeResponseSchema },
       }),
     });
     if (!response.ok) {
@@ -64,7 +67,8 @@ for (const fixture of fixtures) {
     const output = await response.json();
     const candidate = output.candidates?.[0];
     const raw = candidate?.content?.parts?.filter((part) => !part.thought).map((part) => part.text ?? "").join("");
-    const result = candidate?.finishReason === "STOP" && raw ? validateResumeAnalysis(JSON.parse(raw)) : null;
+    const result = candidate?.finishReason === "STOP" && raw
+      ? (automatic ? validateRecruitmentExtraction : validateResumeAnalysis)(JSON.parse(raw)) : null;
     const checks = result ? fixture.check(result) : { validStructuredResponse: false };
     const passed = Object.values(checks).every(Boolean);
     console.log(fixture.label, passed ? "PASS" : "FAIL", checks);

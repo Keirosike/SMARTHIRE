@@ -437,6 +437,62 @@ try {
   await run("reset role; update smarthire_private.request_budgets set started_at = now() - interval '11 minutes'");
   await as(8);
   assert.equal(await consume("resume-analysis"), true);
+  await run("reset role");
+  await run(readFileSync("supabase/migrations/20261205000200_automatic_resume_screening.sql", "utf8"));
+  const version = "a".repeat(64);
+  const lease = id(91);
+  const versionedJobs = [id(92), id(93), id(94), id(95), id(96)];
+  await run(`insert into public.jobs (id,company_id,title,location,description,required_skills,published_at,company_name)
+    select job,'${companyOne}','Resume fixture','Manila','Fictional role',array['Database querying'],now(),'Fixture Company'
+    from unnest(array[${versionedJobs.map((job) => `'${job}'::uuid`).join(",")}]) job;
+    insert into public.applicant_details (applicant_id,headline,location) values ('${id(8)}','Analyst','Manila')
+      on conflict (applicant_id) do update set headline='Analyst',location='Manila';
+    insert into storage.objects values ('applicant-resumes','${id(8)}/applications/${version}.pdf');`);
+  await as(8);
+  await run("delete from public.applicant_education; delete from public.applicant_experience;");
+  await assert.rejects(run(`select public.submit_scored_application('${versionedJobs[0]}','${companyOne}',true,true)`), { code: "42501" });
+  const submitVersion = (job, screen, rank) => run(`select public.submit_resume_application('${job}','${companyOne}','${version}',true,${screen},${rank})`);
+  await submitVersion(versionedJobs[0], true, true);
+  await submitVersion(versionedJobs[1], true, false);
+  await submitVersion(versionedJobs[2], false, true);
+  await assert.rejects(run(`select public.submit_resume_application('${versionedJobs[3]}','${companyOne}','${version}',false,true,true)`), { code: "42501" });
+  await assert.rejects(submitVersion(versionedJobs[0], true, true), { code: "23505" });
+  const claim = `select public.claim_resume_screening('${id(8)}','${versionedJobs[0]}','${lease}') as result`;
+  await assert.rejects(run(claim), { code: "42501" });
+  await run("reset role; set role service_role");
+  assert.equal((await rows(claim))[0].result.version, version);
+  assert.equal((await rows(claim))[0].result, null);
+  const extraction = JSON.stringify({ skills: [], education: [], experience: [{ job_title: "Analyst", description: "Built reports using SQL" }], certifications: [], projects: [] });
+  await run(`select public.finish_resume_screening('${id(8)}','${version}','${lease}','${extraction}')`);
+  await as(2);
+  assert.deepEqual(await rows(`select screening_status, compatibility_score from public.job_applications where job_id in (${versionedJobs.slice(0, 3).map((id) => `'${id}'`).join(",")}) order by job_id`), [
+    { screening_status: "completed", compatibility_score: 50 }, { screening_status: "completed", compatibility_score: null },
+    { screening_status: "not_authorized", compatibility_score: null },
+  ]);
+  await as(3);
+  assert.deepEqual(await rows(`select compatibility from public.job_applications where job_id='${versionedJobs[0]}'`), []);
+  await as(8);
+  await run(`select public.report_screening_correction('${versionedJobs[0]}','Corrected qualification');`);
+  assert.equal((await rows(`select compatibility_score from public.job_applications where job_id='${versionedJobs[0]}'`))[0].compatibility_score, 50);
+  await run(`select public.withdraw_resume_screening('${versionedJobs[0]}');`);
+  assert.equal((await rows(`select compatibility from public.job_applications where job_id='${versionedJobs[0]}'`))[0].compatibility, null);
+  await submitVersion(versionedJobs[3], true, true);
+  await run("reset role; set role service_role");
+  const secondLease = id(97);
+  const nextClaim = `select public.claim_resume_screening('${id(8)}','${versionedJobs[3]}','${secondLease}') as result`;
+  assert.deepEqual((await rows(nextClaim))[0].result.cached, JSON.parse(extraction));
+  await run("reset role; update public.job_applications set screening_started_at = now() - interval '3 minutes' where screening_status = 'processing'");
+  await as(8);
+  await submitVersion(versionedJobs[4], true, true);
+  await run("reset role; set role service_role");
+  const recoveryLease = id(98);
+  assert.deepEqual((await rows(`select public.claim_resume_screening('${id(8)}','${versionedJobs[4]}','${recoveryLease}') as result`))[0].result.cached, JSON.parse(extraction));
+  await run(`select public.finish_resume_screening('${id(8)}','${version}','${secondLease}','${extraction}')`);
+  await run(`select public.finish_resume_screening('${id(8)}','${version}','${recoveryLease}',null)`);
+  await as(2);
+  assert.deepEqual(await rows(`select screening_status, compatibility_score from public.job_applications where job_id='${versionedJobs[4]}'`),
+    [{ screening_status: "failed", compatibility_score: null }]);
+  console.log("PASS: Versioned application screening, exclusive claims, PDF-derived matching, consent separation, withdrawal and company isolation");
   console.log("PASS: Private request counters, account isolation, role restrictions, and quota expiry");
   console.log(`PASS: ${pairs.length}/${pairs.length} semantic labels, scoring, recommendations, privacy and immutable application evidence`);
   console.log("PASS: Listing metadata constraints, legacy defaults, draft ownership and opted-in public logo flag");

@@ -1,6 +1,22 @@
 # AI recruitment intelligence
 
-## Screening
+## Phase 2 · Application screening
+
+The apply action validates the Applicant's session and PDF. The database checks the required personal onboarding fields (display name, headline and location), verified active Applicant role, company, job publication and deadline, and the unique application key. Education and work history remain optional. The action copies each distinct submitted PDF once per Applicant into the existing private bucket under an immutable SHA-256 path. Replacing or removing the profile PDF leaves new applications' PDFs intact. Historical applications retain their previous access semantics.
+
+Resume sharing is required to apply. Gemini processing and use of the extraction for ranking have separate opt-ins. Screening is disabled by default. Enable `SMARTHIRE_FICTIONAL_SCREENING=1` only in an isolated testing deployment with fictional accounts and PDFs. The checkbox is an attestation, not a PDF identity check. The server uses the existing private Storage credential and server-side Gemini key. A submission without screening consent remains open for manual review.
+
+The application and its private snapshot of job requirements are committed before Next.js `after()` starts screening. It uses the hosting platform's bounded post-response execution and has a 60-second route duration. A database lease allows one active worker per Applicant and resume hash. The worker verifies the stored bytes, reuses a valid cached extraction when available, and makes at most two time-bounded provider attempts. Every provider attempt checks the existing Applicant request budget. Quota exhaustion, invalid provider output and unrecoverable errors leave the application unranked. A stale state is shown as needing manual review after two minutes. There is no independent scheduler. A later eligible submission of the same version can reclaim a stale lease. [Next.js post-response execution](https://nextjs.org/docs/app/api-reference/functions/after)
+
+The shared deterministic scorer accepts evidence from the PDF and uses the same requirement categories, weights and recommendation criteria documented below. Versioned application scores use `concept-v1-resume`. Scores and extracted qualifications are provisional, and the Employer still chooses whether to shortlist. The existing browsing estimate continues to use saved profile data. It has a different evidence source from the submitted application score.
+
+Applicants can report a correction through My Applications. The Employer sees the report separately from the extraction. Reports do not alter the score. Applicants can withdraw screening and ranking consent, which clears the shared extraction and score for that application and retains its submitted PDF for manual review. Withdrawal cannot recall a request already sent to Gemini. The private extraction cache is account-scoped and has no automatic expiry. Restoring consent on one application does not restore scores on older ones. Automated correction-based score revisions, retention scheduling, and removal of unreferenced Storage versions still require implementation. Review these limits before release.
+
+The old `/applicant/resume-analysis` page redirects to `/applicant/profile#resume`. The standalone analysis endpoint and coaching controls have been removed. The former screening and ranking sections below document the earlier release and describe the scorer semantics carried forward.
+
+Apply `20261205000200_automatic_resume_screening.sql` only with explicit authorization and coordinate the app cutover. The migration depends on `20261205000100_request_budgets_and_listing_order.sql` for runtime limiting and revokes the legacy application write RPCs from authenticated users. Run the local Employer database suite and `node --env-file=.env.local tests/employer/resume-live.mjs --automatic` before reviewing a hosted Preview. Use fictional data exclusively.
+
+## Original standalone screening workflow (historical)
 
 The Applicant-only endpoint `POST /applicant/resume/analysis` requires an active verified Applicant, the application origin, and affirmative consent for a fictional PDF. It downloads the current account's private resume and validates the PDF bytes. When private Storage refuses the session download, the endpoint first checks that the exact file is visible under that Applicant's Storage policy. It then uses the configured server-side Storage reader for that exact path. Generic binary response metadata does not invalidate a readable PDF. This path still requires the existing resume Storage credential.
 

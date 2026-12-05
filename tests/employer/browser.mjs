@@ -179,8 +179,8 @@ export async function runEmployerScenarios({ page, base, mock, open, at, text, b
   mock.resumes.set(applicant.user.id + "/resume.pdf", bytes);
   await page.reload();
   await page.getByRole("link", { name: "Preview profile resume" }).waitFor();
-  await page.getByRole("checkbox", { name: /Share my current profile resume/ }).check();
-  await page.getByRole("checkbox", { name: /Also share my professional headline/ }).check();
+  await page.getByRole("checkbox", { name: /Share this PDF/ }).check();
+
   await button("Apply now");
   await page.getByRole("link", { name: "View application status" }).click();
   await page.locator("main span").filter({ hasText: /^Submitted$/ }).filter({ visible: true }).waitFor();
@@ -200,11 +200,9 @@ export async function runEmployerScenarios({ page, base, mock, open, at, text, b
   await at("/employer");
   await open(candidatesPath);
   await text("Fictional Applicant");
-  await text("Fictional reporting assistant");
-  await page.getByText("50% compatibility", { exact: true }).click();
-  await text("Equivalent");
-  await text("Not evidenced");
-  const resumeLink = await page.getByRole("link", { name: "View shared profile resume" }).getAttribute("href");
+  await text("AI screening not authorized · manual review");
+  const resumeLink = await page.getByRole("link", { name: "View submitted resume" }).getAttribute("href");
+  mock.resumes.delete(applicant.user.id + "/resume.pdf");
   const shared = await page.request.get(base + resumeLink);
   assert.equal(shared.status(), 200);
   assert.deepEqual(await shared.body(), bytes);

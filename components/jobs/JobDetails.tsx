@@ -69,12 +69,16 @@ export async function JobDetails({ id, preview }: { id: string; preview?: { scor
           <a className="inline-flex min-h-11 items-center underline" href="/applicant/resume?view=1" target="_blank" rel="noopener noreferrer">Preview profile resume</a>
           <label className="flex min-h-11 items-start gap-2">
             <input type="checkbox" name="consent" required className="mt-1 shrink-0" />
-            <span>Share my current profile resume, display name, email, and matching skills with {job.company_name}. Replacing or removing my profile resume also changes what this employer can view.</span>
+            <span>Share this PDF, my display name, and my email with {job.company_name}. This application keeps the submitted PDF if I replace my profile resume.</span>
+          </label>
+          {process.env.SMARTHIRE_FICTIONAL_SCREENING === "1" && <><label className="flex min-h-11 items-start gap-2">
+            <input type="checkbox" name="screen_resume" className="mt-1 shrink-0" />
+            <span>This PDF contains only fictional information. I agree to send it to Google Gemini and share extracted qualifications with {job.company_name} (optional).</span>
           </label>
           <label className="flex min-h-11 items-start gap-2">
-            <input type="checkbox" name="share_qualifications" className="mt-1 shrink-0" />
-            <span>Also share my professional headline, saved skills, education, work experience, and compatibility breakdown with {job.company_name} for this application (optional).</span>
-          </label>
+            <input type="checkbox" name="rank_resume" className="mt-1 shrink-0" />
+            <span>If I authorized screening, use the extracted qualifications to score and rank this application (optional).</span>
+          </label></>}
         </JobAction> : applicant ? <Link className="button primary" href="/applicant/profile#resume">Add a profile resume to apply</Link> :
           account.status !== "active" && <Link className="button primary" href="/login">Sign in to apply</Link>}
     </article>

@@ -1,12 +1,12 @@
 import "server-only";
 
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseConfig } from "@/lib/supabase/config";
-import type { createClient as createSessionClient } from "@/lib/supabase/server";
 
 export const resumeBucket = "applicant-resumes";
 export const resumeFilename = "resume.pdf";
 export const resumePath = (userId: string) => `${userId}/${resumeFilename}`;
+export const submittedResumePath = (userId: string, version: string) => `${userId}/applications/${version}.pdf`;
 
 export function resumeWriter() {
   const key = process.env.SUPABASE_RESUME_STORAGE_KEY;
@@ -16,7 +16,7 @@ export function resumeWriter() {
   }).storage.from(resumeBucket);
 }
 
-export async function readOwnedResume(client: Awaited<ReturnType<typeof createSessionClient>>, userId: string) {
+export async function readOwnedResume(client: SupabaseClient, userId: string) {
   const path = resumePath(userId);
   const bucket = client.storage.from(resumeBucket);
   const { data } = await bucket.download(path, undefined, { cache: "no-store" });

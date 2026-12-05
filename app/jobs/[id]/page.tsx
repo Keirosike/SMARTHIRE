@@ -4,6 +4,8 @@ import { PublicJobNavigation } from "@/components/jobs/PublicJobNavigation";
 import { getPublicJob } from "@/lib/jobs/public-detail";
 import { publicMetadata } from "@/lib/seo";
 
+export const maxDuration = 60;
+
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const result = await getPublicJob(id);

@@ -26,7 +26,12 @@ delete resumeResponseSchema.$schema;
 export function validateResumeAnalysis(result: unknown) {
   const parsed = resumeAnalysis.safeParse(result);
   if (!parsed.success) return null;
-  for (const entries of [parsed.data.education, parsed.data.experience]) {
+  clarifyDates(parsed.data);
+  return parsed.data;
+}
+
+function clarifyDates(result: Pick<ResumeAnalysisResult, "education" | "experience">) {
+  for (const entries of [result.education, result.experience]) {
     for (const entry of entries) {
       // A lone year in a short excerpt gives no reliable start/end relationship.
       const years = entry.evidence.match(/\b(?:19|20)\d{2}\b/g);
@@ -35,6 +40,26 @@ export function validateResumeAnalysis(result: unknown) {
         if (entry.end_date === years[0]) entry.end_date = null;
       }
     }
+  }
+}
+
+const supplemental = z.array(z.object({ name: line(120), ...support })).max(6);
+const recruitmentExtraction = resumeAnalysis.omit({ feedback: true }).extend({ certifications: supplemental, projects: supplemental });
+export const recruitmentSchema = z.toJSONSchema(recruitmentExtraction, { io: "input" });
+delete recruitmentSchema.$schema;
+
+export const recruitmentInstructions = resumeInstructions.replace(
+  "Always provide one to three actionable suggestions in feedback, even for sparse resumes. ", "",
+) + " Include certifications and relevant projects only when evidenced, using empty arrays when none are stated.";
+
+export function validateRecruitmentExtraction(value: unknown) {
+  const parsed = recruitmentExtraction.safeParse(value);
+  if (!parsed.success) return null;
+  clarifyDates(parsed.data);
+  for (const item of [...parsed.data.education, ...parsed.data.experience]) {
+    item.start_date = z.iso.date().safeParse(item.start_date).success ? item.start_date : null;
+    item.end_date = z.iso.date().safeParse(item.end_date).success ? item.end_date : null;
+    if (item.start_date && item.end_date && item.end_date < item.start_date) item.end_date = null;
   }
   return parsed.data;
 }

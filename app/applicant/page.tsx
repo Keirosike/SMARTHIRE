@@ -72,7 +72,6 @@ export default async function Page() {
           <p className="muted text-sm">{storage.error ? "Resume status unavailable" : hasResume ? "PDF saved to your profile" : "No resume uploaded yet"}</p>
           <div className="grid gap-2">
             <Link className="button outline" href="/applicant/profile#resume">Manage resume</Link>
-            <Link className="button outline" href="/applicant/resume-analysis">Analyze resume</Link>
           </div>
         </Panel>
       </WorkspaceSidebar>

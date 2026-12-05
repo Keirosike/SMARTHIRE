@@ -9,6 +9,8 @@ import { JobDetails } from "@/components/jobs/JobDetails";
 import { DashboardDisclosure } from "@/components/shared/DashboardDisclosure";
 import { publicMetadata } from "@/lib/seo";
 
+export const maxDuration = 60;
+
 export const metadata = publicMetadata("Find Jobs | SmartHire Agent", "Browse published job opportunities and filter by location, skills, and work arrangement.", "/jobs");
 
 export default async function Page({ searchParams }: { searchParams: Promise<SearchParams> }) {
