@@ -1,6 +1,6 @@
 import { defineConfig } from "@playwright/test";
 
-const host = "http://127.0.0.1:3217";
+const host = "http://127.0.0.1:" + (process.env.SMARTHIRE_TEST_PORT ?? "3217");
 
 export default defineConfig({
   testDir: "./tests/playwright",
