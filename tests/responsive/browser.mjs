@@ -528,12 +528,38 @@ try {
   await applicant.goto(base + "/applicant/applications");
   await applicant.getByText("Screening completed", { exact: true }).filter({ visible: true }).waitFor();
   assert.equal(mock.applications.find(({ applicant_id }) => applicant_id === applicantRecord.user.id)?.compatibility.score, 50);
+  for (const width of widths) {
+    await applicant.setViewportSize({ width, height: 850 });
+    await checkLayout(applicant, `completed screening at ${width}px`);
+    checks++;
+  }
   const duplicateSession = mock.createSession(applicantRecord);
   const duplicate = await fetch(api + "/rest/v1/rpc/submit_resume_application", {
     method: "POST", headers: { Authorization: "Bearer " + duplicateSession.access_token, "Content-Type": "application/json" },
     body: JSON.stringify({ target: sampleJob.id, employer: sampleJob.company_id, version: submitted.submitted_resume_version, share_resume: true, screen: true, rank: true }),
   });
   assert.equal((await duplicate.json()).code, "23505");
+  const quotaRecord = mock.account("responsive-quota-applicant");
+  quotaRecord.profile.display_name = "Fictional Quota Applicant";
+  quotaRecord.details = { headline: "Workshop assistant", location: "Manila", no_work_experience: true };
+  pdf.setTitle("Fictional quota test");
+  mock.resumes.set(quotaRecord.user.id + "/resume.pdf", Buffer.from(await pdf.save()));
+  const quotaApplicant = await newPage(quotaRecord);
+  await open(quotaApplicant, "/jobs/" + sampleJob.id, sampleJob.title);
+  await quotaApplicant.getByRole("checkbox", { name: /Share this PDF/ }).check();
+  await quotaApplicant.getByRole("checkbox", { name: /I agree to send it to Google Gemini/ }).check();
+  await quotaApplicant.getByRole("checkbox", { name: /score and rank/ }).check();
+  await quotaApplicant.getByRole("button", { name: "Apply now" }).click();
+  await quotaApplicant.getByRole("link", { name: "View application status" }).waitFor();
+  const quotaApplication = mock.applications.find(({ applicant_id }) => applicant_id === quotaRecord.user.id);
+  assert.ok(quotaApplication);
+  for (let attempt = 0; attempt < 30 && quotaApplication.screening_status !== "failed"; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  assert.equal(quotaApplication.compatibility, null);
+  await quotaApplicant.goto(base + "/applicant/applications");
+  await quotaApplicant.getByText("Screening unavailable · manual review", { exact: true }).filter({ visible: true }).waitFor();
+  console.log("PASS: Gemini HTTP 429 leaves the submitted application visible and unranked");
   await guest.goto(base + "/jobs?q=Workshop&location=Manila&skill=spreadsheet+reporting&type=Full-time&arrangement=Hybrid");
   await guest.getByRole("link", { name: sampleJob.title }).waitFor();
   assert.equal(await guest.getByText("Private workshop draft", { exact: true }).count(), 0);

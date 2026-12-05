@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { PDFDocument } from "pdf-lib";
 
 const original = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
@@ -9,8 +10,10 @@ globalThis.fetch = async (input, init) => {
   const body = JSON.parse(init.body);
   const pdf = body.contents[0].parts[1].inlineData;
   assert.equal(pdf.mimeType, "application/pdf");
-  assert.equal(Buffer.from(pdf.data, "base64").subarray(0, 5).toString(), "%PDF-");
+  const bytes = Buffer.from(pdf.data, "base64");
+  assert.equal(bytes.subarray(0, 5).toString(), "%PDF-");
   assert.equal(body.generationConfig.responseMimeType, "application/json");
+  if ((await PDFDocument.load(bytes)).getTitle() === "Fictional quota test") return Response.json({}, { status: 429 });
   const text = JSON.stringify({
     skills: [{ name: "Communication", evidence: "Communicated weekly order updates." }],
     education: [{ institution: "Fictional Technical School", credential: "Diploma", field_of_study: null,

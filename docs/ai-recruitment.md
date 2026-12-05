@@ -16,6 +16,17 @@ The old `/applicant/resume-analysis` page redirects to `/applicant/profile#resum
 
 Apply `20261205000200_automatic_resume_screening.sql` only with explicit authorization and coordinate the app cutover. The migration depends on `20261205000100_request_budgets_and_listing_order.sql` for runtime limiting and revokes the legacy application write RPCs from authenticated users. Run the local Employer database suite and `node --env-file=.env.local tests/employer/resume-live.mjs --automatic` before reviewing a hosted Preview. Use fictional data exclusively.
 
+### Phase 2 local verification
+
+| Check | Observed result |
+| --- | --- |
+| Build and static checks | ESLint, TypeScript and the production build passed. |
+| Unit and database checks | Four unit tests and all three database suites passed. The Employer suite passed all 22 semantic labels plus versioned submission, duplicate denial, consent separation, rate budgets, cached extraction reuse, stale-lease recovery, failed-screening handling and company isolation. |
+| Live Gemini | Generated complete and sparse PDFs passed. Output included evidenced skills, education, experience, a certification and a project where present. The sparse fixture did not gain qualifications from an embedded instruction. |
+| Browser fixtures | Auth, Applicant file management, Employer onboarding, private submitted résumé access, shortlisting and Admin MFA passed. The focused browser workflow verified that the fictional PDF earned a score independently of the saved profile and that a Gemini HTTP 429 left the application visible and unranked. |
+
+The provider test exercises live Gemini with fictional documents, and the browser uses local Auth, Storage and Gemini fixtures. A hosted deployment with the new migration has yet to be verified.
+
 ## Original standalone screening workflow (historical)
 
 The Applicant-only endpoint `POST /applicant/resume/analysis` requires an active verified Applicant, the application origin, and affirmative consent for a fictional PDF. It downloads the current account's private resume and validates the PDF bytes. When private Storage refuses the session download, the endpoint first checks that the exact file is visible under that Applicant's Storage policy. It then uses the configured server-side Storage reader for that exact path. Generic binary response metadata does not invalidate a readable PDF. This path still requires the existing resume Storage credential.
