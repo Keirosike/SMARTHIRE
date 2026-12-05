@@ -1,5 +1,13 @@
 # AI recruitment intelligence
 
+## Phase 3 · Employer screening workspace
+
+The company owner sees pending, active, completed, scored, recommended and manual-review application totals. A single scoped database call returns these values from stored application rows. Applying or restoring a filter leaves job-wide rank unchanged. Rank is ordered by stored score, submission time and Applicant UUID, and unscorable applications receive no rank number. The Employer can still open and act on those applications.
+
+Candidate review renders a summary from the stored extraction and job-specific score breakdown. It shows the evidence source, unsupported requirements, weighted contributions and the existing recommendation rule. Opening the page does not call Gemini or rerun scoring. AI-derived qualifications and scores are provisional. Applicant correction reports remain separate from the original score for human review. This release does not implement a rescore or revision workflow.
+
+Applicant and Employer views with visible pending work refresh every ten seconds while the tab is visible. Pending work ages into manual review after two minutes and completed states stop polling. The refresh displays committed results and never re-queues screening. Employer preview and download resolve the same consented PDF version through the private route. Older applications without an immutable résumé version retain their existing consent and profile-PDF behavior.
+
 ## Phase 2 · Application screening
 
 The apply action validates the Applicant's session and PDF. The database checks the required personal onboarding fields (display name, headline and location), verified active Applicant role, company, job publication and deadline, and the unique application key. Education and work history remain optional. The action copies each distinct submitted PDF once per Applicant into the existing private bucket under an immutable SHA-256 path. Replacing or removing the profile PDF leaves new applications' PDFs intact. Historical applications retain their previous access semantics.

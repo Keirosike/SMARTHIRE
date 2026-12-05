@@ -20,8 +20,13 @@ const axe = process.env.SMARTHIRE_TEST_AXE === "1" ? require(require.resolve("ax
 const widths = [320, 360, 375, 390, 412, 430, 768, 1024, 1280, 1440, 1920];
 const screenshots = mkdtempSync(join(tmpdir(), "smarthire-responsive-"));
 let pendingJobResponse;
+let pendingScreeningWrite;
+let releaseScreening;
 const mock = createAuthMock({
-  beforeRequest: (url) => url.pathname === "/rest/v1/jobs" ? pendingJobResponse : undefined,
+  beforeRequest: (url) => {
+    if (url.pathname === "/rest/v1/jobs") return pendingJobResponse;
+    if (url.pathname === "/rest/v1/rpc/finish_resume_screening") return pendingScreeningWrite;
+  },
 });
 mock.server.listen(0, "127.0.0.1");
 await once(mock.server, "listening");
@@ -407,7 +412,8 @@ try {
       assert.equal(await page.locator("#confirmPassword").inputValue(), "");
     }
     if (name === "ranked-candidates") {
-      assert.match(await page.getByRole("list", { name: "Candidates" }).getByRole("link").first().textContent(), /Fictional Demo Candidate/);
+      const candidates = page.getByRole("list", { name: "Candidates" });
+      assert.match(await candidates.getByRole("link").first().textContent(), /Fictional Demo Candidate.*Rank 1/s);
       await page.getByText("Recommended for review", { exact: true }).waitFor();
       await page.getByText(/100% compatibility/).click();
       await page.getByText("Candidate details", { exact: true }).first().click();
@@ -546,16 +552,17 @@ try {
   await applicant.getByRole("checkbox", { name: /Share this PDF/ }).check();
   await applicant.getByRole("checkbox", { name: /I agree to send it to Google Gemini/ }).check();
   await applicant.getByRole("checkbox", { name: /score and rank/ }).check();
+  pendingScreeningWrite = new Promise((resolve) => { releaseScreening = resolve; });
   await applicant.getByRole("button", { name: "Apply now" }).click();
   await applicant.getByRole("link", { name: "View application status" }).waitFor();
   const submitted = mock.applications.find(({ applicant_id }) => applicant_id === applicantRecord.user.id);
   assert.ok(submitted?.submitted_resume_version);
-  for (let attempt = 0; attempt < 30 && submitted.screening_status !== "completed"; attempt++) {
-    await new Promise((resolve) => setTimeout(resolve, 200));
-  }
   assert.deepEqual(mock.resumes.get(applicantRecord.user.id + "/applications/" + submitted.submitted_resume_version + ".pdf"), validResume);
   await applicant.goto(base + "/applicant/applications");
-  await applicant.getByText("Screening completed", { exact: true }).filter({ visible: true }).waitFor();
+  await applicant.getByText(/^(Pending screening|Being screened)$/).filter({ visible: true }).waitFor();
+  releaseScreening();
+  pendingScreeningWrite = undefined;
+  await applicant.getByText("Screening completed", { exact: true }).filter({ visible: true }).waitFor({ timeout: 25_000 });
   assert.equal(mock.applications.find(({ applicant_id }) => applicant_id === applicantRecord.user.id)?.compatibility.score, 50);
   for (const width of widths) {
     await applicant.setViewportSize({ width, height: 850 });
@@ -645,11 +652,27 @@ try {
   console.log("PASS: Nested route guards, Admin MFA, ranked candidates and confirmed moderation");
   console.log("PASS: Job filters, application filters, and keyboard resume dialog");
   console.log("PASS: Automatic fictional PDF screening, ranking consent, and duplicate application prevention");
+  const pendingCandidate = mock.applications[1];
+  pendingCandidate.screening_status = "pending";
+  pendingCandidate.submitted_at = new Date().toISOString();
+  const jobCandidates = "/employer/jobs/" + sampleJob.id + "/candidates";
+  await employer.setViewportSize({ width: 1440, height: 900 });
+  await open(employer, jobCandidates + "?q=Unmatched", "Candidates for " + sampleJob.title);
+  const filtered = employer.getByRole("list", { name: "Candidates" });
+  await filtered.getByText("Pending screening", { exact: true }).waitFor();
+  pendingCandidate.screening_status = "completed";
+  pendingCandidate.compatibility = { ...mock.applications[0].compatibility, version: "concept-v1-resume" };
+  pendingCandidate.shared_qualifications = { skills: ["Communication"], education: [], experience: [] };
+  await filtered.getByText(/Rank 2.*Provisional/).waitFor({ timeout: 25_000 });
+  await employer.getByRole("heading", { name: "Résumé screening summary" }).waitFor();
+  await employer.screenshot({ path: join(screenshots, "screening-results-1440.png"), fullPage: true });
+  console.log("PASS: Pending candidates refresh automatically, retain job-wide rank after filtering, and show provisional evidence");
   console.log(`PASS: ${checks} viewport checks. Screenshots: ${screenshots}`);
 } catch (error) {
   console.error(logs.slice(-3500));
   throw error;
 } finally {
+  releaseScreening?.();
   await browser?.close();
   if (worker.exitCode === null && worker.signalCode === null) {
     const exited = once(worker, "exit");

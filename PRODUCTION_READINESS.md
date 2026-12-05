@@ -1,5 +1,9 @@
 # SmartHire Agent production readiness
 
+## Phase 3 release gates
+
+The linked project has the request-budget and automatic résumé-screening migrations. Mandatory onboarding and Employer workspace reads are the remaining pending migrations. Obtain explicit migration approval, verify the same commit in an authenticated Preview against an approved test database, and coordinate the database and application release. The earlier optimization results below describe their original verification run. [Phase 3 release assessment](docs/phase-3-release-verification.md)
+
 Review date December 5, 2026. The review covers the Next.js route and component inventory, authentication and recruitment data access, Supabase migrations and Storage policies, build configuration, browser fixtures, and the deployment runbook. The changes are local to the `optimization` branch.
 
 ## Assessment of the 20 improvements

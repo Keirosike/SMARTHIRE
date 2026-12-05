@@ -139,6 +139,25 @@ export function createAuthMock({ beforeRequest } = {}) {
     const recruiting = (record) => Boolean(complete(record) && record.profile.account_status === "active" &&
       record.profile.role === "employer" && record.user.email_confirmed_at);
     const companyOwner = (id) => profiles.find((profile) => profile.company?.id === id);
+    if (url.pathname === "/rest/v1/rpc/employer_screening_totals") {
+      const owned = recruiting(current) && current.company?.id === body.target
+        ? applications.filter((row) => jobs.some((job) => job.id === row.job_id && job.company_id === body.target)) : [];
+      const fresh = (row) => Date.now() - Date.parse(row.screening_started_at ?? row.submitted_at) <= 120000;
+      const count = (predicate) => owned.filter(predicate).length;
+      return respond({ total: owned.length, shortlisted: count((row) => row.status === "shortlisted"),
+        pending: count((row) => row.screening_status === "pending" && fresh(row)),
+        processing: count((row) => row.screening_status === "processing" && fresh(row)),
+        completed: count((row) => row.screening_status === "completed"), ranked: count((row) => row.compatibility?.breakdown.length),
+        recommended: count((row) => row.compatibility?.recommended), manual_review: count((row) => !row.compatibility?.breakdown.length &&
+          (!["pending", "processing"].includes(row.screening_status) || !fresh(row))) });
+    }
+    if (url.pathname === "/rest/v1/rpc/employer_candidate_ranks") {
+      if (!recruiting(current) || !jobs.some((job) => job.id === body.target && job.company_id === current.company.id)) return respond([]);
+      return respond(applications.filter((row) => row.job_id === body.target && row.compatibility?.breakdown.length)
+        .sort((a, b) => b.compatibility.score - a.compatibility.score || a.submitted_at.localeCompare(b.submitted_at) || a.applicant_id.localeCompare(b.applicant_id))
+        .map((row, index) => ({ applicant_id: row.applicant_id, rank: index + 1 }))
+        .filter((row) => body.candidates.includes(row.applicant_id)));
+    }
     const fixtureCompatibility = (job, skills = current.entries.skills) => {
       const breakdown = job.required_skills.map((requirement) => {
         const normalize = (value) => value.toLowerCase().replace(/^microsoft /, "");

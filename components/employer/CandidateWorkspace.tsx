@@ -9,7 +9,10 @@ import { ApplicationStatus, controlClass, PageHeading, Panel, Pagination, Result
 import { WorkspaceFilters } from "@/components/shared/WorkspaceFilters";
 import { applicationStatuses, employerWorkspace } from "@/lib/employer/recruitment";
 import { listingDate, pageParam, patternParam, textParam, type SearchParams } from "@/lib/jobs/search";
-import { screeningLabel } from "@/lib/jobs/screening-status";
+import { screeningInProgress, screeningLabel } from "@/lib/jobs/screening-status";
+import { ScreeningRefresh } from "@/components/jobs/ScreeningRefresh";
+
+const candidateRanks = z.array(z.object({ applicant_id: z.uuid(), rank: z.number().int().positive() }));
 
 type Qualifications = {
   headline: string | null; skills: string[];
@@ -59,6 +62,13 @@ export async function CandidateWorkspace({ jobId, shortlist = false, params }: {
   const { data, error: applicationsError, count } = await query.order("submitted_at", { ascending: !!selected })
     .order("job_id").order("applicant_id").range(offset, offset + 15).returns<Application[]>();
   const rows = data?.slice(0, 15) ?? [];
+  const scored = rows.filter((row) => row.compatibility?.breakdown.length);
+  const ranks = selected && scored.length ? await client.rpc("employer_candidate_ranks", {
+    target: selected.id, candidates: scored.map((row) => row.applicant_id),
+  }) : null;
+  const rankRows = candidateRanks.safeParse(ranks?.data).data;
+  const rankByApplicant = new Map(rankRows?.map(({ applicant_id, rank }) => [applicant_id, rank]));
+  const updatesPending = rows.some((row) => screeningInProgress(row.screening_status, row.screening_started_at ?? row.submitted_at));
   const rowKey = (row: Application) => row.job_id + "_" + row.applicant_id;
   const selectedCandidate = rows.find((row) => rowKey(row) === params.candidate);
   const candidate = selectedCandidate ?? rows[0];
@@ -67,7 +77,8 @@ export async function CandidateWorkspace({ jobId, shortlist = false, params }: {
   });
   const heading = jobId && selected ? "Candidates for " + selected.title : title;
   return <>
-    <PageHeading title={heading} description={selected ? selected.location + " · Ranked by shared compatibility at submission. Applications without a shared score follow."
+    {updatesPending && <ScreeningRefresh />}
+    <PageHeading title={heading} description={selected ? selected.location + " · Rank reflects all scored applications for this job. Applications without a score follow."
       : "Review applications across your company’s listings."}
       actions={<Link className="button outline" href="/employer/jobs">Manage jobs</Link>} />
     <WorkspaceFilters href={href} q={q} status={status} options={shortlist ? [] : applicationStatuses} label="Filter candidates"
@@ -77,6 +88,7 @@ export async function CandidateWorkspace({ jobId, shortlist = false, params }: {
         </select>
       </label>} />
     {applicationsError ? <ResultState error>Applications could not be loaded.</ResultState> : <>
+      {ranks && !rankRows && <p className="muted text-sm" role="status">Rank numbers are unavailable. Stored scores are still shown.</p>}
       {count !== null && <p className="muted text-sm">{count} {count === 1 ? "candidate" : "candidates"}</p>}
       {!candidate ? <ResultState>No candidates match your filters.</ResultState> :
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(13rem,1fr)_minmax(0,2fr)]">
@@ -90,11 +102,14 @@ export async function CandidateWorkspace({ jobId, shortlist = false, params }: {
                 </span>
                 <span className="min-w-0 space-y-1">
                   <span className="block font-semibold text-hire-dark">{row.applicant_name}</span>
-                  <span className="muted block text-xs">{row.shared_qualifications?.headline || row.job_title}</span>
+                  <span className="muted block text-xs">{row.shared_qualifications?.headline || row.job_title} · {listingDate(row.submitted_at)}</span>
                   <ApplicationStatus status={row.status} />
                   {row.compatibility?.breakdown.length ? <span className="block text-xs font-semibold text-hire-dark">
-                    {row.compatibility.score}% match
-                  </span> : null}
+                    {rankByApplicant.has(row.applicant_id) && `Rank ${rankByApplicant.get(row.applicant_id)} · `}
+                    {row.compatibility.score}% match{row.compatibility.version === "concept-v1-resume" && " · Provisional"}
+                    {row.compatibility.recommended && <span className="block text-emerald-800">Shortlist recommendation</span>}
+                  </span> : <span className="muted block text-xs">Unranked</span>}
+                  {row.screening_status && <span className="muted block text-xs">{screeningLabel(row.screening_status, row.screening_started_at ?? row.submitted_at)}</span>}
                 </span>
               </Link>
             </li>)}
@@ -102,7 +117,7 @@ export async function CandidateWorkspace({ jobId, shortlist = false, params }: {
           <section id="candidate-review" aria-label="Candidate review"
             className={(selectedCandidate ? "block" : "hidden lg:block") + " min-w-0 space-y-2"}>
             <Link className="button outline lg:hidden" href={pageHref(page)}>Back to candidates</Link>
-            <Candidate row={candidate} />
+            <Candidate row={candidate} rank={rankByApplicant.get(candidate.applicant_id)} />
           </section>
         </div>}
       <Pagination page={page} hasNext={(data?.length ?? 0) > 15}
@@ -111,8 +126,11 @@ export async function CandidateWorkspace({ jobId, shortlist = false, params }: {
   </>;
 }
 
-function Candidate({ row }: { row: Application }) {
+function Candidate({ row, rank }: { row: Application; rank?: number }) {
   const qualifications = row.shared_qualifications;
+  const matched = row.compatibility?.breakdown.filter((item) => item.credit > 0) ?? [];
+  const missing = row.compatibility?.breakdown.filter((item) => item.category === "missing") ?? [];
+  const resume = `/employer/jobs/${row.job_id}/resumes/${row.applicant_id}`;
   const unmatched = (row.jobs?.required_skills ?? []).filter((skill) => !row.matched_skills.includes(skill));
   return <Panel className="space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -120,12 +138,21 @@ function Candidate({ row }: { row: Application }) {
         <h2 className="text-lg font-bold">{row.applicant_name}</h2>
         {qualifications?.headline && <p>{qualifications.headline}</p>}
         <p className="muted text-sm">{row.job_title} · Applied {listingDate(row.submitted_at)}</p>
+        {rank !== undefined && <p className="text-sm font-semibold">Job rank {rank}</p>}
       </div>
       <ApplicationStatus status={row.status} />
     </div>
     {row.screening_status && <p className="muted text-sm">{screeningLabel(row.screening_status, row.screening_started_at ?? row.submitted_at)}
       {row.screening_status === "completed" && " · AI-extracted qualifications are provisional"}</p>}
     {row.screening_correction && <p className="whitespace-pre-wrap break-words text-sm"><strong>Applicant-reported correction</strong> {row.screening_correction}</p>}
+    {row.screening_status === "completed" && qualifications && <section className="space-y-2 rounded-md bg-slate-50 p-3 text-sm">
+      <h3 className="font-semibold">Résumé screening summary</h3>
+      <p className="muted">AI-extracted from the submitted PDF. Review the résumé to verify these qualifications.</p>
+      {row.compatibility ? <dl className="grid gap-1 break-words">
+        <div><dt className="font-semibold">Supported requirements</dt><dd>{matched.map(({ requirement }) => requirement).join(", ") || "No supporting evidence recorded"}</dd></div>
+        <div><dt className="font-semibold">Requirements without evidence</dt><dd>{missing.map(({ requirement }) => requirement).join(", ") || "None across the scored criteria"}</dd></div>
+      </dl> : <p>Résumé screening is available for manual review. This application has no shared ranking score.</p>}
+    </section>}
     {row.compatibility ? <CompatibilityBreakdown value={row.compatibility} employer /> : !row.screening_status && <div className="space-y-1 rounded-md bg-slate-50 p-3 text-sm">
       <p className="font-semibold">Skill match: {row.matched_skills.length} of {row.required_skill_count}</p>
       {row.matched_skills.length > 0 && <p>Matched: {row.matched_skills.join(", ")}</p>}
@@ -145,8 +172,10 @@ function Candidate({ row }: { row: Application }) {
         {!!qualifications.projects?.length && <div><dt className="font-bold">Projects</dt><dd>{qualifications.projects.join(", ")}</dd></div>}
       </dl> : <p className="muted text-sm">This application did not include additional profile qualifications.</p>}
     </details>
-    {row.share_profile_resume && <a className="button outline" href={"/employer/jobs/" + row.job_id + "/resumes/" + row.applicant_id}
-      target="_blank" rel="noopener noreferrer">{row.screening_status ? "View submitted resume" : "View shared profile resume"}</a>}
+    {row.share_profile_resume && <div className="flex flex-wrap gap-2">
+      <a className="button outline" href={resume} target="_blank" rel="noopener noreferrer">{row.screening_status ? "View submitted resume" : "View shared profile resume"}</a>
+      <a className="button outline" href={resume + "?download=1"}>Download PDF</a>
+    </div>}
     <div className="flex flex-wrap items-start gap-2">
       {applicationStatuses.filter(([value]) => value !== row.status).map(([value]) => (
         <ConfirmedAction key={value} action={reviewApplication.bind(null, row.job_id, row.applicant_id, value)}

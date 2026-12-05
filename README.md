@@ -6,7 +6,7 @@ SmartHire Agent is a recruitment MVP built with Next.js App Router, TypeScript, 
 
 | Workspace | Capabilities |
 | --- | --- |
-| Applicant | Create a verified account, complete [mandatory onboarding](docs/applicant-onboarding.md), manage a private PDF resume, browse jobs, preview compatibility and track applications. |
+| Applicant | Create a verified account, complete [mandatory onboarding](docs/applicant-onboarding.md), manage a private PDF resume, browse jobs, preview compatibility and track screening and application decisions. |
 | Employer | Complete company onboarding, create and publish listings, review consented qualifications, compare candidate scores and confirm shortlisting. |
 | Admin | Verify an authenticator, monitor recruitment, suspend or restore accounts, and close published listings. |
 

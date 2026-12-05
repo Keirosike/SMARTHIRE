@@ -6,10 +6,17 @@ import { Statistics } from "@/components/shared/Statistics";
 import { WorkspaceFilters } from "@/components/shared/WorkspaceFilters";
 import { BriefcaseBusiness } from "lucide-react";
 import { listingDate } from "@/lib/jobs/search";
+import { screeningLabel } from "@/lib/jobs/screening-status";
+import { ScreeningRefresh } from "@/components/jobs/ScreeningRefresh";
+import { z } from "zod";
 
 type Job = { id: string; title: string; published_at: string | null; closed_at: string | null;
   application_deadline: string | null; job_applications: { count: number }[] };
-type Application = { job_id: string; applicant_id: string; applicant_name: string; job_title: string; status: string; submitted_at: string };
+type Application = { job_id: string; applicant_id: string; applicant_name: string; job_title: string; status: string; submitted_at: string;
+  screening_status: string | null; screening_started_at: string | null };
+const count = z.number().int().nonnegative();
+const screeningTotals = z.object({ total: count, shortlisted: count, pending: count, processing: count,
+  completed: count, ranked: count, recommended: count, manual_review: count });
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ step?: string }> }) {
   const { step } = await searchParams;
@@ -32,24 +39,31 @@ async function Dashboard({ client, companyId, ready }: {
   client: Awaited<ReturnType<typeof employerWorkspace>>["client"]; companyId: string; ready: boolean;
 }) {
   const jobs = () => client.from("jobs").select("id", { count: "exact", head: true }).eq("company_id", companyId);
-  const applications = () => client.from("job_applications").select("job_id, jobs!inner(company_id)", { count: "exact", head: true }).eq("jobs.company_id", companyId);
-  const [active, draft, closed, total, shortlisted, listings, recent] = await Promise.all([
+  const [active, draft, closed, screening, listings, recent] = await Promise.all([
     ready ? jobs().is("closed_at", null).not("published_at", "is", null)
       .or("application_deadline.is.null,application_deadline.gte." + todayInManila()) : null,
     jobs().is("closed_at", null).is("published_at", null),
     jobs().not("closed_at", "is", null),
-    ready ? applications() : null,
-    ready ? applications().eq("status", "shortlisted") : null,
+    ready ? client.rpc("employer_screening_totals", { target: companyId }) : null,
     client.from("jobs").select("id,title,published_at,closed_at,application_deadline,job_applications(count)")
       .eq("company_id", companyId).order("published_at", { ascending: false, nullsFirst: false }).order("id").limit(6).returns<Job[]>(),
-    ready ? client.from("job_applications").select("job_id,applicant_id,applicant_name,job_title,status,submitted_at,jobs!inner(company_id)")
-      .eq("jobs.company_id", companyId).order("submitted_at", { ascending: false }).limit(6).returns<Application[]>() : null,
+    ready ? client.from("job_applications").select("job_id,applicant_id,applicant_name,job_title,status,submitted_at,screening_status,screening_started_at,jobs!inner(company_id)")
+      .eq("jobs.company_id", companyId).order("submitted_at", { ascending: false }).order("job_id").order("applicant_id").limit(6).returns<Application[]>() : null,
   ]);
+  const totals = screeningTotals.safeParse(screening?.data).data;
   return <>
+    {!!(totals?.pending || totals?.processing) && <ScreeningRefresh />}
     {!ready && <ResultState>Complete your company profile to manage applications and publish jobs.</ResultState>}
     <WorkspaceFilters href="/employer/jobs" q="" status="" options={listingFilters} label="Find a company listing" />
     <Statistics items={[["Active jobs", ready ? active?.count : 0], ["Draft jobs", draft.count], ["Closed jobs", closed.count],
-      ["Total applications", total?.count], ["Shortlisted applications", shortlisted?.count]]} />
+      ["Total applications", totals?.total], ["Shortlisted applications", totals?.shortlisted]]} />
+    {ready && <section aria-labelledby="screening-overview" className="space-y-3">
+      <h2 id="screening-overview" className="text-lg font-bold">Application screening</h2>
+      {!totals ? <ResultState error>Screening totals could not be loaded.</ResultState> : <Statistics items={[
+        ["Pending screening", totals?.pending], ["Being screened", totals?.processing], ["Screened", totals?.completed],
+        ["Ranked", totals?.ranked], ["Shortlist recommendations", totals?.recommended], ["Manual review", totals?.manual_review],
+      ]} />}
+    </section>}
     <div className="grid items-start gap-4">
       <Panel className="space-y-3">
         <h2 className="text-lg font-bold">Recent applications</h2>
@@ -58,7 +72,9 @@ async function Dashboard({ client, companyId, ready }: {
             <div><p className="font-semibold">{item.applicant_name}</p>
               <Link className="text-sm text-blue-800 underline" href={"/employer/jobs/" + item.job_id + "/candidates"}>{item.job_title}</Link>
               <p className="muted text-sm">{listingDate(item.submitted_at)}</p></div>
-            <div><ApplicationStatus status={item.status} /></div>
+            <div><ApplicationStatus status={item.status} />
+              {item.screening_status && <p className="muted mt-1 text-xs">{screeningLabel(item.screening_status, item.screening_started_at ?? item.submitted_at)}</p>}
+            </div>
           </li>)}</ul>
         ) : <p className="muted text-sm">Your recent applications will appear here.</p>}
         <Link className="button outline" href="/employer/candidates">Review candidates</Link>

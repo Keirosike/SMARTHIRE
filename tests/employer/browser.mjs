@@ -206,6 +206,10 @@ export async function runEmployerScenarios({ page, base, mock, open, at, text, b
   const shared = await page.request.get(base + resumeLink);
   assert.equal(shared.status(), 200);
   assert.deepEqual(await shared.body(), bytes);
+  const pdfDownload = await page.request.get(base + resumeLink + "?download=1");
+  assert.equal(pdfDownload.status(), 200);
+  assert.match(pdfDownload.headers()["content-disposition"], /^attachment;/);
+  assert.deepEqual(await pdfDownload.body(), bytes);
   await button("Shortlist");
   await page.getByRole("dialog", { name: "Shortlist?" }).getByRole("button", { name: "Shortlist" }).click();
   await page.getByRole("region", { name: "Candidate review" }).getByText("Shortlisted", { exact: true }).waitFor();

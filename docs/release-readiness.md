@@ -1,5 +1,9 @@
 # SmartHire MVP release readiness
 
+## Phase 3 release status
+
+The local candidate includes mandatory onboarding, consented automated PDF screening, and the Employer screening workspace. On December 5, 2026 the linked production project reported all versions through `20261205000200`. The read-only dry run identified `20261205000300_mandatory_applicant_onboarding.sql` and `20261205000400_employer_screening_workspace.sql` as pending. Hosted authentication, private Storage, processing, and full recruitment verification remain prerequisites for production promotion. [Phase 3 verification and evidence](phase-3-release-verification.md)
+
 ## Executive summary
 
 The Applicant, Employer, Admin, and AI recruitment modules are implemented locally. The release review improved authorized PDF retrieval when private Storage responses use generic binary metadata, reduced unnecessary resume-analysis queries, added Employer and Admin loading states, and improved keyboard focus and application eligibility errors. The currently hosted site and this local release are separate verification targets.

@@ -4,7 +4,8 @@ import { requireRole } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { ApplicationStatus, controlClass, PageHeading, Panel, Pagination, ResultState } from "@/components/shared/Workspace";
 import { textParam, patternParam, pageParam, listingDate, type SearchParams } from "@/lib/jobs/search";
-import { screeningLabel } from "@/lib/jobs/screening-status";
+import { screeningInProgress, screeningLabel } from "@/lib/jobs/screening-status";
+import { ScreeningRefresh } from "@/components/jobs/ScreeningRefresh";
 import { JobAction } from "@/components/jobs/JobAction";
 import { reportScreeningCorrection, withdrawScreening } from "@/app/jobs/actions";
 import { ConfirmedAction } from "@/components/shared/ConfirmedAction";
@@ -52,6 +53,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
   const { data, error } = await request.order("submitted_at", { ascending: false }).order("job_id").range(offset, offset + pageSize);
   const href = (next: number) => "/applicant/applications?" + new URLSearchParams({ q: query, status, page: String(next) });
   return <main className="wrap max-w-5xl space-y-4 py-7">
+    {data?.slice(0, pageSize).some((item) => screeningInProgress(item.screening_status, item.screening_started_at ?? item.submitted_at)) && <ScreeningRefresh />}
     <PageHeading title="My applications" description="Search and track the jobs you’ve applied for."
       actions={<Link className="button primary" href="/jobs">Find jobs</Link>} />
     <Panel>

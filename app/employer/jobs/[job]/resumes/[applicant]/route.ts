@@ -11,7 +11,7 @@ const headers = {
   "Referrer-Policy": "no-referrer",
 };
 
-export async function GET(_: Request, { params }: { params: Promise<{ job: string; applicant: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ job: string; applicant: string }> }) {
   const { job, applicant } = await params;
   const unavailable = () => new Response("Resume unavailable.", { status: 404, headers });
   if (!z.uuid().safeParse(job).success || !z.uuid().safeParse(applicant).success) return unavailable();
@@ -27,7 +27,8 @@ export async function GET(_: Request, { params }: { params: Promise<{ job: strin
   const path = version ? submittedResumePath(data.applicant_id, version) : resumePath(data.applicant_id);
   const stored = await resumeWriter()?.download(path, undefined, { cache: "no-store" });
   if (!stored?.data || !await hasPdfHeader(stored.data)) return unavailable();
+  const disposition = new URL(request.url).searchParams.get("download") === "1" ? "attachment" : "inline";
   return new Response(stored.data.stream(), { headers: {
-    ...headers, "Content-Type": resumeMimeType, "Content-Disposition": 'inline; filename="profile-resume.pdf"',
+    ...headers, "Content-Type": resumeMimeType, "Content-Disposition": disposition + '; filename="submitted-resume.pdf"',
   } });
 }

@@ -520,6 +520,23 @@ try {
   assert.equal((await rows("select count(*)::int as count from public.applicant_education"))[0].count, 0);
   assert.ok((await rows(`select applicant_education_reviewed_at as reviewed from public.profiles where id='${id(8)}'`))[0].reviewed);
   console.log("PASS: Mandatory Applicant onboarding, existing account backfill, profile and application permission checks, optional education and no-experience completion");
+  await run("reset role");
+  await run(readFileSync("supabase/migrations/20261205000400_employer_screening_workspace.sql", "utf8"));
+  const rankQuery = `select * from public.employer_candidate_ranks('${intelligence}',array['${id(9)}'::uuid])`;
+  const totalsQuery = `select public.employer_screening_totals('${companyOne}') as totals`;
+  await as(2);
+  assert.deepEqual(await rows(rankQuery), [{ applicant_id: id(9), rank: 2 }]);
+  const [{ totals }] = await rows(totalsQuery);
+  assert.ok(totals.total > 0 && totals.ranked >= 2 && totals.manual_review > 0);
+  assert.equal(totals.pending, 0);
+  for (const viewer of [3, 8, 1]) {
+    await as(viewer, "aal2");
+    assert.deepEqual(await rows(rankQuery), []);
+    assert.equal((await rows(totalsQuery))[0].totals.total, 0);
+  }
+  await run("reset role; set role anon");
+  await assert.rejects(run(rankQuery), { code: "42501" });
+  console.log("PASS: Job-wide stable rank after candidate filtering, screening totals, and Employer scope restrictions");
   console.log("PASS: Versioned application screening, exclusive claims, PDF-derived matching, consent separation, withdrawal and company isolation");
   console.log("PASS: Private request counters, account isolation, role restrictions, and quota expiry");
   console.log(`PASS: ${pairs.length}/${pairs.length} semantic labels, scoring, recommendations, privacy and immutable application evidence`);

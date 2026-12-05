@@ -56,7 +56,7 @@ The linked project already has `20261203000100_employer_self_onboarding.sql`, wh
 
 ## 5. Coordinated release commands
 
-Run the following read-only checks from the reviewed release branch. Confirm the project reference, the commit hash, and that the only pending production migration is `20261205000100_request_budgets_and_listing_order.sql`.
+Run the following read-only checks from the reviewed release branch. On December 5, 2026, the linked project `joqxexbiftykjngtemyr` reported all migrations through `20261205000200`. The dry run listed `20261205000300_mandatory_applicant_onboarding.sql` and `20261205000400_employer_screening_workspace.sql`. Recheck the target and pending files during the release window.
 
 ```sh
 git status --short --branch
@@ -66,7 +66,7 @@ npx supabase migration list --linked
 npx supabase db push --linked --dry-run
 ```
 
-Commit the reviewed optimization changes before pushing. After push authorization and confirmation that Vercel uses `main` for production, publish the reviewed commit on a Preview branch and open a pull request into `main`. A feature branch push alone does not trigger this repository's checks workflow. Verify that the pull request and Vercel Preview resolve to the reviewed commit. Run the smoke test on an approved isolated Supabase project with the full migration chain applied. An existing production project without the request-budget RPC returns HTTP 503 for the three protected operations.
+After push authorization and confirmation that Vercel uses `main` for production, publish the reviewed commit on a Preview branch and open a pull request into `main`. A feature branch push alone does not trigger this repository's checks workflow. Verify that the pull request and Vercel Preview resolve to the reviewed commit. Run the smoke test on an approved isolated Supabase project with the full migration chain applied. An existing production project without the request-budget RPC returns HTTP 503 for the protected operations that depend on it.
 
 ```sh
 git push origin HEAD:refs/heads/release/smarthire-mvp
@@ -82,6 +82,10 @@ git push origin HEAD:refs/heads/main
 ```
 
 Confirm CI and the Vercel production deployment for that commit. Run the hosted smoke test immediately after promotion. The repository review confirms how to configure these settings. Cloud settings and hosted authenticated behavior require direct verification in the approved environment.
+
+### Rollback
+
+Keep the last verified Applicant-onboarding build available in Vercel. The Employer workspace migration adds read-only functions, so the onboarding build can remain active with both migrations in place. A build from before onboarding cannot guide incomplete Applicants through setup, and the database will still reject their applications. Coordinate a forward fix if that is the only fallback build. Any database rollback requires separate approval and must preserve application evidence, screening outcomes, résumé versions and onboarding completion timestamps.
 
 The app's 4 MiB production upload cap leaves room beneath the standard Vercel Functions payload limit. The Auth configuration uses exact callback and recovery URLs and the supplied email templates. [Vercel Function limits](https://vercel.com/docs/functions/limitations) · [Supabase Auth redirect configuration](https://supabase.com/docs/guides/auth/redirect-urls) · [Supabase email templates](https://supabase.com/docs/guides/auth/auth-email-templates)
 
