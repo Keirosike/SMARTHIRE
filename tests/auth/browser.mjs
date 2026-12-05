@@ -381,6 +381,27 @@ try {
   await open("/applicant");
   await at("/login");
   await text("This account is suspended.");
+  await open("/forgot-password");
+  await page.locator("#email").fill(emailFor("recovery-admin"));
+  await button("Send reset link");
+  await text(recoveryMessage);
+  await page.goto(mock.recoveryEmails.get(emailFor("recovery-admin")));
+  await button("Continue");
+  await at("/reset-password");
+  for (const code of ["000000", "123456"]) {
+    await page.getByLabel("Authenticator code").fill(code);
+    await page.locator("#password").fill(newPassword);
+    await page.locator("#confirmPassword").fill(newPassword);
+    await button("Update password");
+    if (code === "000000") {
+      await text("The code could not be verified.");
+      assert.equal(mock.accounts.get(emailFor("recovery-admin")).password, password);
+    }
+  }
+  await at("/login");
+  await text("Your password was updated.");
+  assert.equal(mock.accounts.get(emailFor("recovery-admin")).password, newPassword);
+  assert.equal(mock.accounts.get(emailFor("recovery-admin")).user.factors[0].status, "verified");
   console.log("PASS: mocked browser Auth, Applicant profile edits and completion, and private resume upload, replacement, download and removal");
   await runEmployerScenarios({ page, base, mock, open, at, text, button, logIn, logOut });
 } catch (error) {

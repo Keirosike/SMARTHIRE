@@ -191,9 +191,22 @@ export async function resetPassword(_: AuthFormState, formData: FormData): Promi
   const account = await getAccount(client);
   if (account.status !== "active") redirect(`/login?status=${account.status}`);
 
+  const factor = account.user.factors?.find(({ factor_type, status }) => factor_type === "totp" && status === "verified");
+  const code = formData.get("authenticatorCode");
+  if (factor && (await client.auth.getClaims()).data?.claims.aal !== "aal2") {
+    const parsed = signupCode.safeParse(code);
+    if (!parsed.success) return { fields: { authenticatorCode: ["Enter your six-digit authenticator code."] } };
+    const { error } = await client.auth.mfa.challengeAndVerify({ factorId: factor.id, code: parsed.data });
+    if (error) return { fields: { authenticatorCode: ["The code could not be verified. Try a fresh code from your authenticator."] } };
+    if (!await hasRecovery(client)) redirect("/reset-password?status=expired");
+  }
+
   const { error } = await client.auth.updateUser({ password: result.data.password });
   if (error?.code === "same_password" || error?.code === "weak_password") {
     return { fields: { password: ["Choose a new, stronger password."] } };
+  }
+  if (error?.code === "insufficient_aal") {
+    return { error: "Authenticator verification is required to reset this password." };
   }
   if (error) return { error: "The password could not be updated. Try again or request a new reset link." };
 

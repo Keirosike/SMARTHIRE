@@ -215,6 +215,18 @@ try {
   await recovery.goto(mock.recoveryEmails.get(emailFor("responsive-applicant")));
   await recovery.getByRole("button", { name: "Continue", exact: true }).click();
   await recovery.waitForURL((url) => url.pathname === "/reset-password");
+  const adminRecovery = await newPage();
+  const adminRecoveryEmail = emailFor("recovery-admin");
+  const adminRecoveryResponse = await fetch(`${api}/auth/v1/recover?redirect_to=${encodeURIComponent(base + "/auth/confirm")}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: adminRecoveryEmail }),
+  });
+  assert.equal(adminRecoveryResponse.ok, true);
+  await adminRecovery.goto(mock.recoveryEmails.get(adminRecoveryEmail));
+  await adminRecovery.getByRole("button", { name: "Continue", exact: true }).click();
+  await adminRecovery.waitForURL((url) => url.pathname === "/reset-password");
+  await adminRecovery.getByLabel("Authenticator code").waitFor();
 
   async function open(page, path, expected) {
     await page.goto(base + path, { waitUntil: "load" });
@@ -240,6 +252,7 @@ try {
     [guest, "/auth/confirm?type=recovery&token_hash=fixture", "Continue to password reset", "recovery-confirm", []],
     [guest, "/auth/confirm", "This link is invalid or expired", "invalid-recovery", []],
     [recovery, "/reset-password", "Choose a new password", "reset-password", [360]],
+    [adminRecovery, "/reset-password", "Choose a new password", "admin-reset-password", [320, 390, 1440]],
     [otp, "/verify-email", "Verify your email", "otp", [320]],
     [onboarding, "/onboarding#personal", "Set up your Applicant profile", "onboarding-personal", [390, 1440]],
     [onboarding, "/onboarding#education", "Set up your Applicant profile", "onboarding-education", []],
@@ -529,6 +542,7 @@ try {
       "onboarding-personal": ['[name="headline"]', "Save personal information"],
       "job-editor": ['[name="experience_requirements"]', "Save new draft"],
       otp: ["#signup-code", "Verify email"], "reset-password": ["#confirmPassword", "Update password"],
+      "admin-reset-password": ["#authenticatorCode", "Update password"],
       mfa: ['[name="code"]', "Verify code"] };
     if (shortControls[name]) {
       const [input, button] = shortControls[name];

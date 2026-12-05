@@ -55,6 +55,8 @@ export function createAuthMock({ beforeRequest } = {}) {
   }
   account("employer", "employer");
   account("admin", "admin");
+  const recoveryAdmin = account("recovery-admin", "admin");
+  recoveryAdmin.user.factors = [{ id: randomUUID(), factor_type: "totp", status: "verified" }];
   account("suspended", "employer", "suspended");
   account("unverified", "applicant", "active", false);
   account("missing").profile = null;
@@ -577,7 +579,12 @@ export function createAuthMock({ beforeRequest } = {}) {
       }
       case "/auth/v1/user":
         if (!current) return fail("session_not_found", 401);
-        if (req.method === "PUT") current.password = body.password;
+        if (req.method === "PUT") {
+          if (current.user.factors?.some(({ status }) => status === "verified") && session.aal !== "aal2") {
+            return fail("insufficient_aal", 401);
+          }
+          current.password = body.password;
+        }
         return respond(current.user);
       case "/auth/v1/recover": {
         const record = accounts.get(body.email);

@@ -27,10 +27,11 @@ const labels = {
   confirmPassword: "Confirm password",
 };
 
-export function AuthForm({ mode, action, buttonLabel }: {
+export function AuthForm({ mode, action, buttonLabel, requireAuthenticator }: {
   mode: Mode;
   action: (state: AuthFormState, data: FormData) => Promise<AuthFormState>;
   buttonLabel?: string;
+  requireAuthenticator?: boolean;
 }) {
   const [state, submit, pending] = useActionState(action, {});
   const [showPassword, setShowPassword] = useState(false);
@@ -43,6 +44,16 @@ export function AuthForm({ mode, action, buttonLabel }: {
   return (
     <form action={submit} className="auth-form">
       {state.error && <p className="auth-error" role="alert">{state.error}</p>}
+      {mode === "reset" && requireAuthenticator && (
+        <div className="auth-field">
+          <label htmlFor="authenticatorCode">Authenticator code</label>
+          <input id="authenticatorCode" name="authenticatorCode" inputMode="numeric" autoComplete="one-time-code"
+            pattern="[0-9]{6}" maxLength={6} required
+            aria-invalid={!!state.fields?.authenticatorCode}
+            aria-describedby={state.fields?.authenticatorCode ? "authenticator-code-error" : undefined} />
+          {state.fields?.authenticatorCode && <p id="authenticator-code-error" className="auth-error" role="alert">{state.fields.authenticatorCode[0]}</p>}
+        </div>
+      )}
       {fields[mode].map((name) => {
         const passwordField = name === "password" || name === "confirmPassword";
         const showHint = name === "password" && isNewPassword;

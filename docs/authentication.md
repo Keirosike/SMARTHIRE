@@ -49,6 +49,8 @@ Signup sends the code through Supabase. The app tracks the pending email address
 - Each current dashboard page and layout checks its expected role on the server. Future Route Handlers must call `getAccount` with their server client, return 401 for a missing identity and 403 for disallowed accounts or roles, and use that same session-scoped client for record access. Verify account and role close to any protected query, since layouts can remain mounted during navigation. Existing company RLS enforces tenant boundaries independently.
 - Recovery consumes a recovery token and issues a 10-minute signed HTTP-only cookie bound to the verified Supabase session ID. An ordinary login cannot use the reset form. A successful reset consumes the app's recovery proof and requests global Supabase sign-out. Logout from a dashboard ends the current session. Already-issued access tokens can remain valid until expiry, while database policies continue to evaluate current role and status.
 
+Accounts with a verified authenticator enter a current six-digit TOTP code on the password reset form. The server verifies the code and the session-bound recovery proof before changing the password. Existing authenticator enrollment stays in place.
+
 ## Employer and administrator provisioning
 
 1. Confirm the person's identity and email outside the app. Have them verify a standard account first.

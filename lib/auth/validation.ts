@@ -32,5 +32,5 @@ export const signupCode = z.string().regex(/^\d{6}$/, "Enter the six-digit code.
 export type AuthFormState = {
   error?: string;
   message?: string;
-  fields?: Partial<Record<"email" | "displayName" | "password" | "confirmPassword", string[]>>;
+  fields?: Partial<Record<"email" | "displayName" | "password" | "confirmPassword" | "authenticatorCode", string[]>>;
 };
