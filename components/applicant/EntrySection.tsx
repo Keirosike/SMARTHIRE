@@ -31,18 +31,19 @@ const sections = {
   },
 } satisfies Record<EntryKind, { title: string; singular: string; titleKey: string; subtitleKey: string | null; fields: ProfileField[] }>;
 
-export function EntrySection({ kind, entries, noWorkExperience = false, compact = false }: {
+export function EntrySection({ kind, entries, noWorkExperience = false, compact = false, onboarding = false }: {
   kind: EntryKind;
   entries: ProfileEntry[];
   noWorkExperience?: boolean;
   compact?: boolean;
+  onboarding?: boolean;
 }) {
   const { title, singular, titleKey, subtitleKey, fields } = sections[kind];
   const addForm = <ProfileForm action={saveEntry.bind(null, kind, undefined)} fields={fields} label={`Add ${singular}`} clearOnSave />;
   return (
     <section className="card min-w-0 space-y-4" id={kind} aria-labelledby={`${kind}-title`}>
       <h2 id={`${kind}-title`} className="text-xl font-bold">{title}</h2>
-      {kind === "experience" && entries.length === 0 && <ExperienceChoice selected={noWorkExperience} />}
+      {kind === "experience" && entries.length === 0 && <ExperienceChoice selected={noWorkExperience} onboarding={onboarding} />}
       {entries.map((entry) => (
         <details key={entry.id} className="rounded-lg border border-slate-200 px-4 py-3">
           <summary className="cursor-pointer break-words text-sm font-semibold">
@@ -55,9 +56,9 @@ export function EntrySection({ kind, entries, noWorkExperience = false, compact 
         </details>
       ))}
       {!compact && kind === "skills" && <SuggestedSkills savedNames={entries.flatMap(({ name }) => name ? [name] : [])} />}
-      {(compact || kind === "experience") ? (
+      {onboarding && kind === "experience" && noWorkExperience && !entries.length ? null : (compact || kind === "experience") ? (
         <details className="rounded-lg border border-blue-200 bg-blue-50/40 px-4 py-3">
-          <summary className="cursor-pointer text-sm font-bold text-blue-800">Add {singular}</summary>
+          <summary className="cursor-pointer text-sm font-bold text-blue-800">{onboarding && kind === "experience" && !entries.length ? "Yes, I have work experience" : `Add ${singular}`}</summary>
           <div className="mt-4 space-y-3">{compact && kind === "skills" && <SuggestedSkills savedNames={entries.flatMap(({ name }) => name ? [name] : [])} />}{addForm}</div>
         </details>
       ) : addForm}

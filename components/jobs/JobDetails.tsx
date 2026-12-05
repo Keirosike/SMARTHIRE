@@ -65,6 +65,7 @@ export async function JobDetails({ id, preview }: { id: string; preview?: { scor
         <li key={skill} className="max-w-full rounded-lg bg-blue-50 px-2 py-1">{skill}</li>)}</ul>
       {applicationError ? <p role="alert" className="text-red-800">Application eligibility could not be checked. Refresh to try again.</p> :
         applied ? <Link className="button outline" href="/applicant/applications">View application status</Link> :
+        applicant && !account.onboardingComplete ? <Link className="button primary" href="/onboarding">Finish Applicant setup to apply</Link> :
         applicant && hasResume ? <JobAction action={applyForJob.bind(null, id, job.company_id)} label="Apply now" success="Application submitted.">
           <a className="inline-flex min-h-11 items-center underline" href="/applicant/resume?view=1" target="_blank" rel="noopener noreferrer">Preview profile resume</a>
           <label className="flex min-h-11 items-start gap-2">

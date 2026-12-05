@@ -128,11 +128,26 @@ try {
   applicantRecord.details.no_work_experience = true;
   applicantRecord.entries.skills = [{ id: randomUUID(), name: "Technical Writing" }];
   const applicant = await newPage(applicantRecord);
+  const onboardingRecord = mock.account("responsive-onboarding", "applicant", "active", true, false);
+  onboardingRecord.profile.display_name = "Fictional Setup Applicant";
+  onboardingRecord.profile.applicant_education_reviewed_at = new Date().toISOString();
+  onboardingRecord.details = { headline: "Junior analyst", location: "Manila", no_work_experience: true };
+  onboardingRecord.entries.skills = [{ id: randomUUID(), name: "Technical Writing" }];
+  const onboarding = await newPage(onboardingRecord);
+  const onboardingWithHistory = mock.account("responsive-onboarding-history", "applicant", "active", true, false);
+  onboardingWithHistory.profile.display_name = "Fictional Experienced Applicant";
+  onboardingWithHistory.details = { headline: "Reporting analyst", location: "Manila" };
+  onboardingWithHistory.entries.skills = [{ id: randomUUID(), name: "Technical Writing" }];
+  onboardingWithHistory.entries.education = [{ id: randomUUID(), institution: "Fictional College", credential: "Diploma", field_of_study: "Information Technology", start_date: "2022-08-01", end_date: "2024-05-31" }];
+  onboardingWithHistory.entries.experience = [{ id: randomUUID(), employer: "Fictional Workshop", job_title: "Reporting intern", description: "Prepared weekly inventory reports and presented findings to the operations team.", start_date: "2024-06-01", end_date: null }];
+  const onboardingHistory = await newPage(onboardingWithHistory);
   const pdf = await PDFDocument.create();
   const fictionalPage = pdf.addPage();
   fictionalPage.drawText("Fictional Resume - Workshop Demo", { x: 40, y: 750 });
   fictionalPage.drawText("Communication: explained order changes to a fictional workshop team.", { x: 40, y: 710 });
   mock.resumes.set(applicantRecord.user.id + "/resume.pdf", Buffer.from(await pdf.save()));
+  mock.resumes.set(onboardingRecord.user.id + "/resume.pdf", mock.resumes.get(applicantRecord.user.id + "/resume.pdf"));
+  mock.resumes.set(onboardingWithHistory.user.id + "/resume.pdf", mock.resumes.get(applicantRecord.user.id + "/resume.pdf"));
   if (process.env.VERCEL === "1") {
     const oversized = await applicant.request.post(base + "/applicant/resume", {
       headers: { origin: base, "content-type": "application/pdf" }, data: Buffer.alloc(4 * 1024 * 1024 + 1),
@@ -221,6 +236,13 @@ try {
     [guest, "/auth/confirm", "This link is invalid or expired", "invalid-recovery", []],
     [recovery, "/reset-password", "Choose a new password", "reset-password", [360]],
     [otp, "/verify-email", "Verify your email", "otp", [320]],
+    [onboarding, "/onboarding#personal", "Set up your Applicant profile", "onboarding-personal", [390, 1440]],
+    [onboarding, "/onboarding#education", "Set up your Applicant profile", "onboarding-education", []],
+    [onboarding, "/onboarding#skills", "Set up your Applicant profile", "onboarding-skills", []],
+    [onboarding, "/onboarding#experience", "Set up your Applicant profile", "onboarding-experience", []],
+    [onboarding, "/onboarding#resume", "Set up your Applicant profile", "onboarding-resume", [390]],
+    [onboarding, "/onboarding#review", "Set up your Applicant profile", "onboarding-review", [390, 1440]],
+    [onboardingHistory, "/onboarding#review", "Set up your Applicant profile", "onboarding-review-history", [1440]],
     [applicant, "/applicant", "Applicant dashboard", "applicant-home", [390, 1440]],
     [applicant, "/applicant/profile#personal", "My profile", "applicant-personal", [390]],
     [applicant, "/applicant/profile#education", "Education", "applicant-education", []],
@@ -263,6 +285,12 @@ try {
   for (const [page, path, heading, name, shots] of screens) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, path, heading);
+    if (name.startsWith("onboarding-")) await page.locator(`#${path.split("#")[1]}`).waitFor();
+    if (name === "onboarding-review-history") {
+      const review = page.locator("#review");
+      await review.getByText("2022-08-01 to 2024-05-31", { exact: true }).waitFor();
+      await review.getByText(/Prepared weekly inventory reports/).waitFor();
+    }
     if (name === "login" || name === "employer-sign-in") {
       const links = page.getByRole("navigation", { name: "Account navigation" }).getByRole("link");
       const applicantSignIn = name === "login";
@@ -492,6 +520,7 @@ try {
     }
     const shortControls = { login: ["#password", "Sign in"], signup: ["#confirmPassword", "Create applicant account"],
       jobs: ['[name="location"]', "Find jobs"], "applicant-personal": ['[name="headline"]', "Save personal information"],
+      "onboarding-personal": ['[name="headline"]', "Save personal information"],
       "job-editor": ['[name="experience_requirements"]', "Save new draft"],
       otp: ["#signup-code", "Verify email"], "reset-password": ["#confirmPassword", "Update password"],
       mfa: ['[name="code"]', "Verify code"] };

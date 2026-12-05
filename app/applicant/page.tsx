@@ -8,8 +8,10 @@ import { getMyCompatibility } from "@/lib/jobs/compatibility";
 import { JobSearch } from "@/components/jobs/JobSearch";
 import { ListingCard } from "@/components/jobs/ListingCard";
 import { ApplicationStatus, PageHeading, Panel, ResultState, WorkspaceSidebar } from "@/components/shared/Workspace";
+import { requireOnboardedApplicant } from "@/lib/auth/session";
 
 export default async function Page() {
+  await requireOnboardedApplicant();
   const { client, user, profile, details, education, experience, skills, storage, hasResume, failed } = await getApplicantWorkspace();
   const [recent, counts, jobs] = await Promise.all([
     client.from("job_applications").select("job_id, job_title, company_name, status, submitted_at")

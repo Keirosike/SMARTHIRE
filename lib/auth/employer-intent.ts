@@ -1,9 +1,9 @@
 import { cookies } from "next/headers";
 import { authCookie } from "./config";
-import { dashboards, type Role } from "./session";
+import { accountHome, type Role } from "./session";
 
-export function accountDestination(role: Role, employer: boolean) {
-  return employer && role === "applicant" ? "/employer-registration" : dashboards[role];
+export function accountDestination(account: { role: Role; onboardingComplete: boolean }, employer: boolean) {
+  return employer && account.role === "applicant" ? "/employer-registration" : accountHome(account);
 }
 
 export async function setGoogleEmployerIntent(employer: boolean) {

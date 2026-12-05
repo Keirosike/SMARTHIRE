@@ -6,8 +6,10 @@ import { getApplicantWorkspace } from "@/lib/applicant/workspace";
 import { PageHeading, Panel, ResultState, WorkspaceSidebar } from "@/components/shared/Workspace";
 import { resumeUploadMaxBytes } from "@/lib/applicant/resume-validation";
 import { ProfileIdentity } from "@/components/shared/ProfileIdentity";
+import { requireOnboardedApplicant } from "@/lib/auth/session";
 
 export default async function Page() {
+  await requireOnboardedApplicant();
   const { user, profile, details, education, experience, skills, storage, hasResume, failed } = await getApplicantWorkspace();
   const person = details.data;
   const name = profile.data?.display_name || "My profile";

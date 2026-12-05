@@ -40,12 +40,14 @@ export function createAuthMock({ beforeRequest } = {}) {
   let refreshes = 0;
   let googleAccount = "google-new";
 
-  function account(name, role = "applicant", status = "active", verified = true) {
+  function account(name, role = "applicant", status = "active", verified = true, onboarded = verified) {
     const email = emailFor(name);
     const record = {
       user: { id: randomUUID(), email, role: "authenticated", aud: "authenticated", app_metadata: {},
         user_metadata: {}, email_confirmed_at: verified ? new Date().toISOString() : undefined },
-      password, profile: { role, account_status: status, display_name: null },
+      password, profile: { role, account_status: status, display_name: null,
+        applicant_onboarding_completed_at: onboarded && role === "applicant" ? new Date().toISOString() : null,
+        applicant_education_reviewed_at: null },
       details: null, entries: { education: [], experience: [], skills: [] },
     };
     accounts.set(email, record);
@@ -119,6 +121,20 @@ export function createAuthMock({ beforeRequest } = {}) {
       return respond(null);
     }
     const profiles = [...accounts.values()];
+    if (url.pathname === "/rest/v1/rpc/mark_applicant_education_reviewed") {
+      if (!isApplicant) return fail("42501", 403);
+      current.profile.applicant_education_reviewed_at ??= new Date().toISOString();
+      return respond(null);
+    }
+    if (url.pathname === "/rest/v1/rpc/complete_applicant_onboarding") {
+      if (req.headers.apikey !== "sb_secret_mock") return fail("42501", 403);
+      const selected = profiles.find(({ user }) => user.id === body.candidate);
+      if (selected?.profile?.role !== "applicant" || selected.profile.account_status !== "active" || !selected.user.email_confirmed_at
+        || !selected.profile.display_name || !selected.details?.headline || !selected.details?.location || !selected.entries.skills.length
+        || !(selected.details.no_work_experience || selected.entries.experience.length) || !resumes.has(selected.user.id + "/resume.pdf")) return fail("22023");
+      selected.profile.applicant_onboarding_completed_at ??= new Date().toISOString();
+      return respond(null);
+    }
     const complete = (record) => Boolean(record?.company?.company_size && record.company?.business_address && record.representative);
     const recruiting = (record) => Boolean(complete(record) && record.profile.account_status === "active" &&
       record.profile.role === "employer" && record.user.email_confirmed_at);
@@ -241,7 +257,7 @@ export function createAuthMock({ beforeRequest } = {}) {
     if (["/rest/v1/rpc/apply_with_profile_resume", "/rest/v1/rpc/submit_recruitment_application", "/rest/v1/rpc/submit_scored_application", "/rest/v1/rpc/submit_resume_application"].includes(url.pathname)) {
       const versioned = url.pathname.endsWith("/submit_resume_application");
       const job = jobs.find(({ id, closed_at }) => id === body.target && !closed_at);
-      if (!isApplicant || !(versioned ? resumes.has(current.user.id + "/applications/" + body.version + ".pdf") : body.share_resume)
+      if (!isApplicant || !current.profile.applicant_onboarding_completed_at || !(versioned ? resumes.has(current.user.id + "/applications/" + body.version + ".pdf") : body.share_resume)
         || !resumes.has(current.user.id + "/resume.pdf") || !job || body.employer !== job.company_id || !job.published_at || !recruiting(companyOwner(job.company_id))) return fail("42501", 403);
       if (expired(job)) return fail("22023");
       if (applications.some((row) => row.job_id === job.id && row.applicant_id === current.user.id)) return fail("23505", 409);
@@ -522,7 +538,9 @@ export function createAuthMock({ beforeRequest } = {}) {
           const challenge = createHash("sha256").update(body.code_verifier ?? "").digest("base64url");
           if (!pending || pending.challenge !== challenge) return fail("bad_code_verifier");
           oauthCodes.delete(body.auth_code);
-          const record = accounts.get(emailFor(pending.accountName)) ?? account(pending.accountName);
+          const existing = accounts.get(emailFor(pending.accountName));
+          const record = existing ?? account(pending.accountName, "applicant", "active", true, false);
+          if (!existing) record.user.user_metadata.full_name = "Fictional Google Applicant";
           return respond(createSession(record));
         }
         if (url.searchParams.get("grant_type") === "refresh_token") {

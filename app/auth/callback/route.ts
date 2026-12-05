@@ -35,5 +35,5 @@ export async function GET(request: Request) {
     return goTo(`/login?status=${account.status}`);
   }
   await clearPendingSignup();
-  return goTo(accountDestination(account.role, employer));
+  return goTo(accountDestination(account, employer));
 }

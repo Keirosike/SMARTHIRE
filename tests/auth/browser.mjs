@@ -89,7 +89,7 @@ try {
     await at("/login");
   };
 
-  for (const path of ["/applicant", "/employer", "/admin"]) {
+  for (const path of ["/onboarding", "/applicant", "/employer", "/admin"]) {
     await open(path);
     await at("/login");
   }
@@ -161,115 +161,102 @@ try {
   assert.equal(await code.inputValue(), "654321");
   assert.deepEqual(await slots.allTextContents(), ["6", "5", "4", "3", "2", "1"]);
   await button("Verify email");
-  await at("/applicant");
-  await text("Applicant dashboard");
-  assert.equal(mock.accounts.get(emailFor("applicant")).profile.display_name, "Sample Applicant");
-  await page.getByRole("link", { name: "Open profile" }).click();
-  await page.getByRole("link", { name: "Guided setup" }).click();
-  await at("/applicant/profile/setup");
-  const completion = (score) => page.locator(`progress[value="${score}"]`).waitFor();
+  await at("/onboarding");
+  await text("Set up your Applicant profile");
+  const registered = mock.accounts.get(emailFor("applicant"));
+  assert.equal(registered.profile.display_name, "Sample Applicant");
+  await open("/applicant");
+  await at("/onboarding");
+  await open("/applicant/profile");
+  await at("/onboarding");
+
   const profileNavigation = page.getByRole("navigation", { name: "Applicant profile sections" });
-  const openSection = (section) => profileNavigation.locator(`a[href="#${section}"]`).click();
-  await completion(0);
-  assert.equal(await profileNavigation.locator('[aria-disabled="true"]').count(), 4);
-  await page.evaluate(() => { window.location.hash = "resume"; });
   await page.waitForURL((url) => url.hash === "#personal");
-  await page.setViewportSize({ width: 390, height: 780 });
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-  await page.setViewportSize({ width: 1280, height: 900 });
+  assert.equal(await profileNavigation.locator('[aria-disabled="true"]').count(), 5);
+  await page.evaluate(() => { window.location.hash = "review"; });
+  await page.waitForURL((url) => url.hash === "#personal");
+  assert.equal(await page.locator('[name="display_name"]').inputValue(), "Sample Applicant");
+  assert.equal(await page.locator('[name="headline"]').evaluate((input) => input.required), true);
   await page.getByLabel("Professional headline").fill("Junior developer");
   await page.getByLabel("City or region").fill("Manila");
   await button("Save personal information");
-  await completion(20);
   await page.locator("#education").waitFor();
-  assert.equal(await page.locator("#personal").isVisible(), false);
-  assert.equal(await profileNavigation.locator('[href="#education"]').getAttribute("aria-current"), "step");
-  for (const entry of [
-    { section: "education", next: "experience", action: "education", fields: { institution: "City University", credential: "BS IT", start_date: "2024-08-01" } },
-    { section: "experience", next: "skills", action: "experience", fields: { employer: "Sample Studio", job_title: "Intern", start_date: "2025-06-01" } },
-    { section: "skills", next: "resume", action: "skill", fields: { name: "TypeScript" } },
-  ]) {
-    const section = page.locator(`#${entry.section}`);
-    if (entry.section === "experience") {
-      await section.getByRole("button", { name: "I don’t have work experience yet" }).click();
-      await page.locator("#skills").waitFor();
-      assert.equal(mock.accounts.get(emailFor("applicant")).details.no_work_experience, true);
-      await openSection("experience");
-      await section.getByRole("button", { name: "Undo no-experience choice" }).waitFor();
-      await section.locator("summary").filter({ hasText: `Add ${entry.action}` }).click();
-    } else if (entry.section === "skills") {
-      await section.getByText("Communication", { exact: true }).click();
-      await section.getByText("Microsoft Excel", { exact: true }).click();
-      await section.getByRole("button", { name: "Add selected skills" }).click();
-      await page.locator("#resume").waitFor();
-      await openSection("skills");
-    }
-    const entryForm = section.locator("form").filter({ has: page.getByRole("button", { name: `Add ${entry.action}`, exact: true }) });
-    await entryForm.locator(`[name="${Object.keys(entry.fields)[0]}"]`).waitFor();
-    for (const [field, value] of Object.entries(entry.fields)) await entryForm.locator(`[name="${field}"]`).fill(value);
-    if (entry.section === "education") {
-      await section.locator('[name="end_date"]').fill("2023-08-01");
-      await section.getByRole("button", { name: "Add education", exact: true }).click();
-      await section.getByText("End date must be on or after the start date.", { exact: true }).waitFor();
-      await completion(20);
-      assert.equal(await section.locator('[name="institution"]').inputValue(), entry.fields.institution);
-      await section.locator('[name="end_date"]').fill("");
-    }
-    await section.getByRole("button", { name: `Add ${entry.action}`, exact: true }).click();
-    if (entry.section === "experience") {
-      await section.getByText("Saved.", { exact: true }).waitFor();
-      assert.equal(mock.accounts.get(emailFor("applicant")).details.no_work_experience, false);
-      await openSection("skills");
-    } else if (entry.section === "skills") {
-      await section.getByText("Saved.", { exact: true }).waitFor();
-    } else {
-      await page.locator(`#${entry.next}`).waitFor();
-    }
-  }
-  await completion(80);
-  await openSection("skills");
-  await page.locator("#skills summary").filter({ hasText: "TypeScript" }).click();
-  await page.locator("#skills details").filter({ hasText: "TypeScript" }).locator('[name="name"]').fill("JavaScript");
-  await page.locator("#skills").getByRole("button", { name: "Save changes" }).click();
-  await page.locator("#skills summary").filter({ hasText: "JavaScript" }).waitFor();
-
-  await page.getByRole("link", { name: "Continue to Resume" }).click();
-  await page.goBack();
+  await button("Skip education and continue");
   await page.locator("#skills").waitFor();
-  await page.goForward();
+  assert.ok(registered.profile.applicant_education_reviewed_at);
+  await logOut();
+  await logIn("applicant");
+  await at("/onboarding");
+  await page.locator("#skills").waitFor();
+  await page.locator("#skills").getByLabel("Skill", { exact: true }).fill("TypeScript");
+  await button("Add skill");
+  await page.locator("#experience").waitFor();
+  await page.getByText("Yes, I have work experience", { exact: true }).click();
+  await page.locator('#experience [name="job_title"]').filter({ visible: true }).waitFor();
+  await button("No, I have no work experience yet");
   await page.locator("#resume").waitFor();
-  await page.reload();
+  assert.equal(registered.details.no_work_experience, true);
+  assert.equal(registered.entries.experience.length, 0);
+  assert.equal(await page.getByRole("button", { name: "Finish setup" }).isVisible(), false);
+
   const resume = page.locator("#resume");
-  await resume.waitFor();
   assert.equal((await page.request.post(base + "/applicant/resume", {
     headers: { origin: base, "content-type": "application/pdf" }, data: Buffer.from("not a PDF"),
   })).status(), 422);
   assert.equal((await page.request.post(base + "/applicant/resume", {
     headers: { origin: base, "content-type": "application/pdf" }, data: Buffer.alloc(5 * 1024 * 1024 + 1),
   })).status(), 413);
-  for (const [index, label] of ["Upload resume", "Replace resume"].entries()) {
+  const upload = async (label, height) => {
     const pdf = await PDFDocument.create();
-    pdf.addPage([600, 800 + index]);
+    pdf.addPage([600, height]);
     const bytes = Buffer.from(await pdf.save());
     await resume.locator('input[type="file"]').setInputFiles({ name: "resume.pdf", mimeType: "application/pdf", buffer: bytes });
+    const uploaded = page.waitForResponse((response) => new URL(response.url()).pathname === "/applicant/resume" && response.request().method() === "POST");
     await resume.getByRole("button", { name: label }).click();
-    await completion(100);
-    await text("Profile setup complete");
-    await resume.getByText("Resume saved.", { exact: true }).waitFor();
+    assert.equal((await uploaded).status(), 200);
     const downloaded = await page.request.get(base + "/applicant/resume");
     assert.equal(downloaded.status(), 200);
     assert.deepEqual(await downloaded.body(), bytes);
-  }
+  };
+  await upload("Upload resume", 800);
+  await page.locator("#review").waitFor();
+  assert.equal(registered.entries.education.length, 0);
+  await button("Finish setup");
+  await at("/applicant");
+  await text("Applicant dashboard");
+  assert.ok(registered.profile.applicant_onboarding_completed_at);
+
+  await open("/applicant/profile#resume");
+  await resume.waitFor();
+  await upload("Replace resume", 801);
   await resume.getByRole("button", { name: "Remove resume" }).click();
   await page.getByRole("dialog", { name: "Remove your resume?" }).getByRole("button", { name: "Remove resume" }).click();
-  await completion(80);
+  await resume.getByRole("button", { name: "Upload resume" }).waitFor();
   assert.equal((await page.request.get(base + "/applicant/resume")).status(), 404);
-  await openSection("skills");
-  await page.locator("#skills summary").filter({ hasText: "JavaScript" }).click();
-  page.once("dialog", (dialog) => dialog.accept());
-  await page.locator("#skills").getByRole("button", { name: "Remove entry" }).click();
-  await page.locator("#skills summary").filter({ hasText: "JavaScript" }).waitFor({ state: "detached" });
-  await completion(80);
+  await open("/applicant/profile");
+  await text("My profile");
+  const education = page.locator("#education");
+  await education.locator("summary").filter({ hasText: /^Add education$/ }).click();
+  for (const institution of ["City University", "Fictional College"]) {
+    await education.locator('[name="institution"]').filter({ visible: true }).fill(institution);
+    await education.locator('[name="credential"]').filter({ visible: true }).fill("IT studies");
+    await education.locator('[name="start_date"]').filter({ visible: true }).fill("2024-08-01");
+    await education.getByRole("button", { name: "Add education", exact: true }).click();
+    await education.locator("summary").filter({ hasText: institution }).waitFor();
+  }
+  assert.equal(registered.entries.education.length, 2);
+  const experience = page.locator("#experience");
+  await experience.locator("summary").filter({ hasText: /^Add experience$/ }).click();
+  for (const employer of ["Sample Studio", "Fictional Agency"]) {
+    await experience.locator('[name="employer"]').filter({ visible: true }).fill(employer);
+    await experience.locator('[name="job_title"]').filter({ visible: true }).fill("Intern");
+    await experience.locator('[name="start_date"]').filter({ visible: true }).fill("2025-06-01");
+    await experience.getByRole("button", { name: "Add experience", exact: true }).click();
+    await experience.locator("summary").filter({ hasText: employer }).waitFor();
+  }
+  assert.equal(registered.details.no_work_experience, false);
+  assert.equal(registered.entries.experience.length, 2);
+  console.log("PASS: Verified mandatory setup, optional education, interrupted progress, no-experience completion, private resume and profile editing");
   for (const path of ["/login", "/signup", "/employer", "/admin"]) {
     await open(path);
     await at("/applicant");
@@ -331,10 +318,11 @@ try {
   await open("/auth/callback?error_code=identity_already_exists");
   await text("Google sign-in could not be completed.");
   await button("Continue with Google");
-  await at("/applicant");
+  await at("/onboarding");
   assert.equal(mock.accounts.get(emailFor("google-new")).profile.role, "applicant");
   await page.reload();
-  await text("Applicant dashboard");
+  await text("Set up your Applicant profile");
+  assert.equal(await page.locator('[name="display_name"]').inputValue(), "Fictional Google Applicant");
   await logOut();
   const knownUserId = mock.accounts.get(emailFor("applicant")).user.id;
   mock.selectGoogleAccount("applicant");

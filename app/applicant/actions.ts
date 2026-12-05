@@ -7,6 +7,11 @@ import { createClient } from "@/lib/supabase/server";
 import { entrySchemas, personalSchema, type EntryKind, type ProfileFormState } from "@/lib/applicant/profile";
 import { suggestedSkills } from "@/lib/applicant/suggested-skills";
 
+function refreshApplicantProfile() {
+  revalidatePath("/applicant", "layout");
+  revalidatePath("/onboarding");
+}
+
 export async function savePersonal(_: ProfileFormState, form: FormData): Promise<ProfileFormState> {
   await requireRole("applicant");
   const parsed = personalSchema.safeParse(Object.fromEntries(form));
@@ -21,7 +26,7 @@ export async function savePersonal(_: ProfileFormState, form: FormData): Promise
     applicant_summary: values.summary,
   });
   if (error) return { error: "Personal information could not be saved. Try again." };
-  revalidatePath("/applicant", "layout");
+  refreshApplicantProfile();
   return { saved: true };
 }
 
@@ -42,7 +47,7 @@ export async function saveEntry(kind: EntryKind, id: string | undefined, _: Prof
     : await entries.insert({ ...parsed.data, applicant_id: user.id }).select("id").single();
   if (result.error?.code === "23505" && kind === "skills") return { error: "That skill is already in your profile." };
   if (result.error || !result.data) return { error: "The entry could not be saved. Try again." };
-  revalidatePath("/applicant", "layout");
+  refreshApplicantProfile();
   return { saved: true };
 }
 
@@ -53,7 +58,7 @@ export async function removeEntry(kind: EntryKind, id: string): Promise<ProfileF
   const { data, error } = await client.from(`applicant_${kind}`).delete()
     .eq("id", id).eq("applicant_id", user.id).select("id").maybeSingle();
   if (error || !data) return { error: "The entry could not be removed. Try again." };
-  revalidatePath("/applicant", "layout");
+  refreshApplicantProfile();
   return { saved: true };
 }
 
@@ -64,7 +69,7 @@ export async function setNoWorkExperience(noWorkExperience: boolean): Promise<Pr
   const { data, error } = await client.from("applicant_details")
     .update({ no_work_experience: noWorkExperience }).eq("applicant_id", user.id).select("applicant_id").maybeSingle();
   if (error || !data) return { error: "Your choice could not be saved. Try again." };
-  revalidatePath("/applicant", "layout");
+  refreshApplicantProfile();
   return { saved: true };
 }
 
@@ -86,6 +91,6 @@ async function addSelectedSkills(names: string[]): Promise<ProfileFormState> {
   const client = await createClient();
   const { error } = await client.rpc("add_applicant_skills", { skill_names: [...new Set(names)] });
   if (error) return { error: "Your skills could not be saved. Try again." };
-  revalidatePath("/applicant", "layout");
+  refreshApplicantProfile();
   return { saved: true };
 }

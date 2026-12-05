@@ -61,7 +61,8 @@ export async function publishDraft(id: string): Promise<ProfileFormState> {
 }
 
 export async function applyForJob(id: string, employer: string, _: ProfileFormState, data: FormData): Promise<ProfileFormState> {
-  const { user } = await requireRole("applicant");
+  const { user, onboardingComplete } = await requireRole("applicant");
+  if (!onboardingComplete) return { error: "Finish your Applicant setup before applying." };
   if (!z.uuid().safeParse(id).success || !z.uuid().safeParse(employer).success || data.get("consent") !== "on") {
     return { error: "Confirm what you want to share before applying." };
   }

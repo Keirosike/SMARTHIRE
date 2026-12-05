@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { Briefcase, Check, FileText, GraduationCap, LockKeyhole, UserRound, Wrench } from "lucide-react";
+import { Briefcase, Check, ClipboardCheck, FileText, GraduationCap, LockKeyhole, UserRound, Wrench } from "lucide-react";
 import { DashboardDisclosure } from "@/components/shared/DashboardDisclosure";
 
-const icons = { personal: UserRound, education: GraduationCap, experience: Briefcase, skills: Wrench, resume: FileText };
+const icons = { personal: UserRound, education: GraduationCap, experience: Briefcase, skills: Wrench, resume: FileText, review: ClipboardCheck };
 type SectionId = keyof typeof icons;
 
 export type ProfileSection = {
@@ -12,6 +12,7 @@ export type ProfileSection = {
   title: string;
   complete: boolean;
   content: ReactNode;
+  optional?: boolean;
 };
 
 export function ProfileNavigation({ sections, completion }: { sections: ProfileSection[]; completion: number | null }) {
@@ -111,7 +112,7 @@ export function ProfileNavigation({ sections, completion }: { sections: ProfileS
           <p className="font-semibold text-blue-900" aria-live="polite">
             {firstIncomplete === -1 ? "Profile setup complete" : `Step ${index + 1} of ${sections.length}`}
           </p>
-          {!current.complete && next && <p className="muted">Complete this step to continue.</p>}
+          {!current.complete && next && <p className="muted">{current.optional ? "You can skip this optional step." : "Complete this step to continue."}</p>}
         </div>
         {sections.map(({ id, content: panel }) => (
           <div key={id} hidden={current.id !== id}>{panel}</div>

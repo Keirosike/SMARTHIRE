@@ -492,6 +492,34 @@ try {
   await as(2);
   assert.deepEqual(await rows(`select screening_status, compatibility_score from public.job_applications where job_id='${versionedJobs[4]}'`),
     [{ screening_status: "failed", compatibility_score: null }]);
+  await run(`reset role;
+    insert into public.applicant_details (applicant_id,headline,location,no_work_experience) values ('${id(9)}','Analyst','Manila',true)
+      on conflict (applicant_id) do update set headline='Analyst',location='Manila',no_work_experience=true;
+    update public.applicant_details set no_work_experience=false where applicant_id='${id(8)}';`);
+  const historicalApplications = "select job_id, applicant_id, status, compatibility from public.job_applications order by job_id, applicant_id";
+  const beforeOnboardingMigration = await rows(historicalApplications);
+  await run(readFileSync("supabase/migrations/20261205000300_mandatory_applicant_onboarding.sql", "utf8"));
+  assert.deepEqual(await rows(historicalApplications), beforeOnboardingMigration);
+  await as(9);
+  assert.ok((await rows(`select applicant_onboarding_completed_at as completed from public.profiles where id='${id(9)}'`))[0].completed);
+  await as(8);
+  assert.equal((await rows(`select applicant_onboarding_completed_at as completed from public.profiles where id='${id(8)}'`))[0].completed, null);
+  await assert.rejects(run(`update public.profiles set applicant_onboarding_completed_at=now() where id='${id(8)}'`), { code: "42501" });
+  await assert.rejects(run(`select public.complete_applicant_onboarding('${id(8)}')`), { code: "42501" });
+  await run("reset role; set role service_role");
+  await assert.rejects(run(`select public.complete_applicant_onboarding('${id(8)}')`), { code: "22023" });
+  await run(`reset role; delete from public.job_applications where job_id='${versionedJobs[3]}' and applicant_id='${id(8)}'`);
+  await as(8);
+  await assert.rejects(submitVersion(versionedJobs[3], false, false), { code: "42501" });
+  await run("select public.mark_applicant_education_reviewed();");
+  await run(`update public.applicant_details set no_work_experience=true where applicant_id='${id(8)}';`);
+  await run("reset role; set role service_role");
+  await run(`select public.complete_applicant_onboarding('${id(8)}')`);
+  await as(8);
+  await submitVersion(versionedJobs[3], false, false);
+  assert.equal((await rows("select count(*)::int as count from public.applicant_education"))[0].count, 0);
+  assert.ok((await rows(`select applicant_education_reviewed_at as reviewed from public.profiles where id='${id(8)}'`))[0].reviewed);
+  console.log("PASS: Mandatory Applicant onboarding, existing account backfill, profile and application permission checks, optional education and no-experience completion");
   console.log("PASS: Versioned application screening, exclusive claims, PDF-derived matching, consent separation, withdrawal and company isolation");
   console.log("PASS: Private request counters, account isolation, role restrictions, and quota expiry");
   console.log(`PASS: ${pairs.length}/${pairs.length} semantic labels, scoring, recommendations, privacy and immutable application evidence`);

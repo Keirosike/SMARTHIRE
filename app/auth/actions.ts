@@ -81,7 +81,7 @@ export async function verifySignupCode(_: AuthFormState, formData: FormData): Pr
     const enrollment = await client.rpc("enroll_employer");
     if (!enrollment.error) redirect("/employer");
   }
-  redirect(accountDestination(account.role, pending.employer === true));
+  redirect(accountDestination(account, pending.employer === true));
 }
 
 export async function resendSignupCode(): Promise<AuthFormState & { resendAt?: number }> {
@@ -139,7 +139,7 @@ async function signIn(employer: boolean, formData: FormData): Promise<AuthFormSt
   }
 
   await saveApplicantName(client, account);
-  redirect(accountDestination(account.role, employer));
+  redirect(accountDestination(account, employer));
 }
 
 export async function login(_: AuthFormState, formData: FormData) {

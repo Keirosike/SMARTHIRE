@@ -10,7 +10,7 @@ const nextConfig: NextConfig = {
         { key: "X-Frame-Options", value: "DENY" },
         { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
       ] },
-      ...["admin", "applicant", "employer", "auth", "dashboard", "login", "signup", "employer-registration",
+      ...["admin", "applicant", "onboarding", "employer", "auth", "dashboard", "login", "signup", "employer-registration",
         "verify-email", "forgot-password", "reset-password", "company-verification"].map((route) => ({
         source: "/" + route + "/:path*",
         headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }, { key: "Cache-Control", value: "private, no-store" }],

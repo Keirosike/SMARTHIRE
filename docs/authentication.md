@@ -1,5 +1,9 @@
 # SmartHire authentication
 
+## Applicant onboarding
+
+After a successful email or Google sign-in, the server sends incomplete Applicants to `/onboarding` and completed Applicants to `/applicant`. Employer intent and Admin MFA continue through their existing flows. See [mandatory Applicant onboarding](applicant-onboarding.md) for the required fields, recovery routes, and database authorization.
+
 ## App and Supabase settings
 
 Set `APP_ORIGIN` to the exact app origin, such as `http://localhost:3000` for development or the HTTPS origin for a hosted deployment. Use a separate Supabase test project for local email and account testing. Generate a different server-only `AUTH_RECOVERY_SECRET` for each environment and store it in `.env.local` or the hosting provider's secret settings. Generate one with `node -p "require('node:crypto').randomBytes(32).toString('hex')"` in a private terminal. Keep server secrets out of `NEXT_PUBLIC_*` variables.

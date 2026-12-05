@@ -8,13 +8,15 @@ export const resumeFilename = "resume.pdf";
 export const resumePath = (userId: string) => `${userId}/${resumeFilename}`;
 export const submittedResumePath = (userId: string, version: string) => `${userId}/applications/${version}.pdf`;
 
-export function resumeWriter() {
+export function resumeServiceClient() {
   const key = process.env.SUPABASE_RESUME_STORAGE_KEY;
   if (!key) return null;
   return createClient(getSupabaseConfig().url, key, {
     auth: { autoRefreshToken: false, persistSession: false },
-  }).storage.from(resumeBucket);
+  });
 }
+
+export const resumeWriter = () => resumeServiceClient()?.storage.from(resumeBucket) ?? null;
 
 export async function readOwnedResume(client: SupabaseClient, userId: string) {
   const path = resumePath(userId);
