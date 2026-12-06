@@ -7,7 +7,7 @@ const links: WorkspaceLink[] = [
   { href: "/employer", label: "Dashboard" },
   { href: "/employer/jobs", label: "Manage Jobs", match: "/employer/jobs/" },
   { href: "/employer/jobs/new", label: "Post a Job" },
-  { href: "/employer/shortlisted", label: "Shortlisted Candidates" },
+  { href: "/employer/shortlisted", label: "Shortlisted Candidates", match: "/employer/shortlisted/" },
   { href: "/employer/hiring-records", label: "Hiring Records" },
   { href: "/employer/company", label: "Company Profile", match: "/employer/company/" },
   { href: "/employer/settings", label: "Account Settings" },

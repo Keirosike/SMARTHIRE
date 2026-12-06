@@ -61,8 +61,8 @@ export async function CandidateWorkspace({ jobId, shortlist = false, params, rev
   const pageHref = (next: number) => href + "?" + filterParams(next) + "#candidate-results";
   const reviewHref = (job: string, applicant: string) => {
     const search = filterParams(page);
-    if (shortlist) search.set("scope", "shortlist");
-    return `/employer/jobs/${job}/candidates/${applicant}?${search}`;
+    const path = shortlist ? `/employer/shortlisted/${job}/${applicant}` : `/employer/jobs/${job}/candidates/${applicant}`;
+    return `${path}?${search}`;
   };
   if (!review && typeof params.candidate === "string") {
     const [job, applicant] = params.candidate.split("_");
@@ -102,8 +102,8 @@ export async function CandidateWorkspace({ jobId, shortlist = false, params, rev
     const events = history && !history.error ? hiringHistory.safeParse(history.data).data : undefined;
     return <>
       {activeScreenings.length > 0 && <ScreeningRefresh retryAt={retryAt} />}
-      <PageHeading title="Candidate review"
-        actions={<Link className="button outline" href={pageHref(page)}>Back to candidates</Link>} />
+      <PageHeading title={shortlist ? "Shortlisted candidate review" : "Candidate review"}
+        actions={<Link className="button outline" href={pageHref(page)}>{shortlist ? "Back to shortlisted candidates" : "Back to candidates"}</Link>} />
       {candidate ? <Candidate row={candidate} rank={rankByApplicant.get(candidate.applicant_id)} events={events} />
         : <ResultState error>The application could not be loaded.</ResultState>}
     </>;
@@ -222,7 +222,7 @@ function Candidate({ row, rank, events }: { row: Application; rank?: number; eve
         label="Hide declined candidate" description="Hide this candidate from employer lists. The applicant keeps their application history."
         success="Candidate hidden." />}
     </div>
-    {events && (events.length > 0 || row.status === "shortlisted") &&
+    {events && row.status !== "submitted" && (events.length > 0 || row.status === "shortlisted") &&
       <HiringActions job={row.job_id} applicant={row.applicant_id} status={row.status} events={events} />}
     {!events && <p role="alert">Hiring activity could not be loaded.</p>}
   </Panel>;

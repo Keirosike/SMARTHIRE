@@ -292,6 +292,8 @@ try {
     [employer, "/employer/jobs/" + sampleJob.id + "/candidates/" + mock.applications[0].applicant_id,
       "Candidate review", "candidate-review", [390, 1440]],
     [employer, "/employer/shortlisted", "Shortlisted candidates", "shortlist", [390, 1440]],
+    [employer, "/employer/shortlisted/" + sampleJob.id + "/" + mock.applications[0].applicant_id,
+      "Shortlisted candidate review", "shortlist-review", []],
     [employer, "/employer/hiring-records", "Hiring records", "hiring-records-empty", []],
     [employer, "/employer/settings", "Account settings", "employer-settings", []],
     [admin, "/admin", "Admin Dashboard", "admin", [360, 1440]],
@@ -471,6 +473,11 @@ try {
       await page.getByText(/100% compatibility/).click();
       await page.getByText("Candidate details", { exact: true }).click();
     }
+    if (name === "shortlist-review") {
+      await page.getByRole("button", { name: "Invite to interview", exact: true }).waitFor();
+      const back = page.getByRole("link", { name: "Back to shortlisted candidates" });
+      assert.equal(new URL(await back.getAttribute("href"), base).pathname, "/employer/shortlisted");
+    }
     if (name === "applicant-experience") await page.locator("#experience summary").filter({ hasText: "Add experience" }).click();
     if (name === "applicant-resume") {
       applicantRecord.resumeDownloadDenied = true;
@@ -604,11 +611,20 @@ try {
   const hiringJob = { ...sampleJob, id: randomUUID(), title: "Hiring workflow fixture" };
   mock.jobs.push(hiringJob);
   const hiringApplication = { ...mock.applications[0], job_id: hiringJob.id, applicant_id: applicantRecord.user.id,
-    applicant_name: "Sample Applicant", job_title: hiringJob.title, status: "shortlisted" };
+    applicant_name: "Sample Applicant", job_title: hiringJob.title, status: "submitted" };
   mock.applications.push(hiringApplication);
   const employerHiringPath = `/employer/jobs/${hiringJob.id}/candidates/${applicantRecord.user.id}`;
   const applicantHiringPath = `/applicant/applications/${hiringJob.id}`;
   await open(employer, employerHiringPath, "Candidate review");
+  assert.equal(await employer.getByRole("heading", { name: "Interview and hiring" }).count(), 0);
+  await employer.getByRole("button", { name: "Shortlist", exact: true }).click();
+  await employer.getByRole("dialog").getByRole("button", { name: "Shortlist", exact: true }).click();
+  await employer.getByText("Shortlisted", { exact: true }).waitFor();
+  await open(employer, "/employer/shortlisted?q=Sample", "Shortlisted candidates");
+  await employer.getByRole("list", { name: "Candidates" }).getByRole("link", { name: /Sample Applicant/ }).click();
+  await employer.waitForURL((url) => url.pathname === `/employer/shortlisted/${hiringJob.id}/${applicantRecord.user.id}`);
+  const shortlistBack = employer.getByRole("link", { name: "Back to shortlisted candidates" });
+  assert.equal(new URL(await shortlistBack.getAttribute("href"), base).searchParams.get("q"), "Sample");
   const interviewControl = employer.getByLabel(/Interview date and time/);
   await interviewControl.fill("2099-01-01T14:00");
   await employer.getByLabel(/Meeting link or office address/).fill("Office reception");
