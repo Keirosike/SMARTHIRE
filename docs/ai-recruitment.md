@@ -2,6 +2,16 @@
 
 Phase 4 extends the earlier screening architecture described below with a schedule-callable database queue, bounded retry recovery, and Employer-verified missing-skill revisions. See the [current reliability and release guide](system-reliability.md).
 
+## Evidence-based scoring update
+
+The recruitment extractor reads the submitted PDF across all pages and returns evidenced skills, education, work, projects and certifications without per-section item limits. File size, response size, execution time and field lengths remain bounded. Applicant-facing résumé coaching uses its existing separate schema. Private extraction caches and submitted PDF snapshots remain in their existing storage.
+
+The scorer separates conjunctions and preserves alternatives as a single requirement. It deduplicates normalized criteria across required skills, required qualifications and preferred qualifications, retaining the strongest weight. Education aliases normalize supported degree names. A degree listed without an award date can support a qualification, and an explicitly in-progress degree qualifies only when the listing accepts ongoing study. Fresh-graduate and no-experience statements are excluded from scoring. Projects can support explicitly permitted experience alternatives and relevant skills.
+
+Each required skill or qualification is worth 4 points, education and experience criteria are worth 3, and preferred criteria are worth 1. Exact and equivalent evidence earn full weight, directional semantic relationships earn half, and missing evidence earns zero. Compatibility is the rounded percentage of earned points over possible points. Evidence excerpts are shown when available and screened for contact and protected information.
+
+Applicant previews use saved profile evidence with `concept-v2`. Employer screening uses the submitted PDF with `concept-v2-resume`. Both use the same requirement and weighting rules. The job-wide rank sorts eligible scored applications by stored score, submission time and applicant ID. This migration does not rewrite existing scores, clear prior corrections, or rescreen cached documents.
+
 ## Phase 3 · Employer screening workspace
 
 The company owner sees pending, active, completed, scored, recommended and manual-review application totals. A single scoped database call returns these values from stored application rows. Applying or restoring a filter leaves job-wide rank unchanged. Rank is ordered by stored score, submission time and Applicant UUID, and unscorable applications receive no rank number. The Employer can still open and act on those applications.
@@ -14,7 +24,7 @@ Applicant and Employer views with visible pending work refresh every ten seconds
 
 The apply action validates the Applicant's session and PDF. The database checks the required personal onboarding fields (display name, headline and location), verified active Applicant role, company, job publication and deadline, and the unique application key. Education and work history remain optional. The action copies each distinct submitted PDF once per Applicant into the existing private bucket under an immutable SHA-256 path. Replacing or removing the profile PDF leaves new applications' PDFs intact. Historical applications retain their previous access semantics.
 
-Resume sharing is required to apply. When `SMARTHIRE_RESUME_SCREENING=1` is enabled on the server, new submissions are automatically screened and ranked for the employer, and the application form discloses that Gemini processes the submitted PDF. My Applications shows recruitment statuses such as Submitted and Declined. Enable `SMARTHIRE_FICTIONAL_SCREENING=1` only in an isolated test deployment with fictional accounts and PDFs. The server uses the private Storage credential and server-side Gemini key.
+Resume sharing is required to apply. When `SMARTHIRE_RESUME_SCREENING=1` is enabled on the server, new submissions are automatically screened and ranked for the employer. The form links to the résumé privacy section, which explains that Gemini processes submitted PDFs when screening is enabled. My Applications shows recruitment statuses such as Submitted and Declined. Enable `SMARTHIRE_FICTIONAL_SCREENING=1` only in an isolated test deployment with fictional accounts and PDFs. The server uses the private Storage credential and server-side Gemini key.
 
 Submission queues new applications while screening is enabled and starts processing after the response. Configure the authenticated screening worker schedule for delivery and retries as described in [System reliability](system-reliability.md). Existing applications keep their stored screening state.
 

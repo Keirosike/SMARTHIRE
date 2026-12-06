@@ -3,7 +3,7 @@ import { SectionHeading } from "./SectionHeading";
 
 const principles = [
   { Icon: FileCheck2, title: "Transparent Qualification Matching", text: "Review which saved applicant skills match job requirements." },
-  { Icon: ShieldCheck, title: "Applicant Data Privacy", text: "Limit access to applicant information to authorized recruitment staff." },
+  { Icon: ShieldCheck, title: "Applicant Data Privacy", text: "Recruitment access is limited to authorized staff. When screening is enabled, SmartHire uses Google Gemini to process submitted résumé PDFs." },
   { Icon: UserCheck, title: "Human Review and Approval", text: "Recruiters review applications and decide whom to shortlist." },
 ];
 

@@ -4,15 +4,18 @@ const line = (max: number) => z.string().trim().min(1).max(max);
 const optional = (max: number) => line(max).nullable();
 const dates = { start_date: optional(30), end_date: optional(30) };
 const support = { evidence: line(240) };
+const skill = z.object({ name: line(80), ...support });
+const education = z.object({
+  institution: optional(160), credential: optional(160), field_of_study: optional(160), ...dates, ...support,
+});
+const experience = z.object({
+  employer: optional(160), job_title: optional(160), description: optional(500), skills: z.array(line(80)), ...dates, ...support,
+});
 
 export const resumeAnalysis = z.object({
-  skills: z.array(z.object({ name: line(80), ...support })).max(12),
-  education: z.array(z.object({
-    institution: optional(160), credential: optional(160), field_of_study: optional(160), ...dates, ...support,
-  })).max(6),
-  experience: z.array(z.object({
-    employer: optional(160), job_title: optional(160), description: optional(500), skills: z.array(line(80)).max(8), ...dates, ...support,
-  })).max(6),
+  skills: z.array(skill).max(12),
+  education: z.array(education).max(6),
+  experience: z.array(experience.extend({ skills: experience.shape.skills.max(8) })).max(6),
   feedback: z.array(line(300)).min(1).max(3),
 });
 
@@ -43,14 +46,22 @@ function clarifyDates(result: Pick<ResumeAnalysisResult, "education" | "experien
   }
 }
 
-const supplemental = z.array(z.object({ name: line(120), ...support })).max(6);
-const recruitmentExtraction = resumeAnalysis.omit({ feedback: true }).extend({ certifications: supplemental, projects: supplemental });
+const certification = z.object({ name: line(120), ...support });
+const project = certification.extend({ description: optional(500).optional(), skills: z.array(line(80)).optional() });
+const recruitmentExtraction = z.object({
+  skills: z.array(skill),
+  education: z.array(education.extend({ status: z.enum(["completed", "in_progress", "unknown"]).optional() })),
+  experience: z.array(experience),
+  certifications: z.array(certification),
+  projects: z.array(project),
+});
 export const recruitmentSchema = z.toJSONSchema(recruitmentExtraction, { io: "input" });
 delete recruitmentSchema.$schema;
+export const recruitmentOutputTokens = 16000;
 
-export const recruitmentInstructions = resumeInstructions.replace(
+export const recruitmentInstructions = resumeInstructions.replace("this fictional resume", "this résumé").replace(
   "Always provide one to three actionable suggestions in feedback, even for sparse resumes. ", "",
-) + " Include certifications and relevant projects only when evidenced, using empty arrays when none are stated.";
+) + " Read every page. Collect every distinct technical and interpersonal skill that the résumé explicitly lists or demonstrates in a duty or project. Capture every relevant education entry, job, internship, certification and academic or personal project. Keep distinct skills separate, preserve the résumé's wording, and use a short literal excerpt for each item. Include project descriptions and technologies when stated. Record education status as completed or in_progress only when supported. Use unknown otherwise. Never infer a tool merely because it is often used with another tool, expand an ambiguous degree abbreviation, or turn learning goals into proficiency.";
 
 export function validateRecruitmentExtraction(value: unknown) {
   const parsed = recruitmentExtraction.safeParse(value);

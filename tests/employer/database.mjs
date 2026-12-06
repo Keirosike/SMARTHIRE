@@ -663,6 +663,86 @@ try {
   await assert.rejects(run(editWithSkills(16)), { code: "22023" });
   assert.equal((await rows(`select cardinality(required_skills) as count from public.jobs where id='${fifteenSkillsJob}'`))[0].count, 15);
   console.log("PASS: Draft creation and listing edits accept 1–15 skills");
+  await run("reset role");
+  await run(readFileSync("supabase/migrations/20261206000700_evidence_based_recruitment_scoring.sql", "utf8"));
+  for (const [wanted, evidence, category] of pairs) {
+    const [{ actual }] = (await db.query("select smarthire_private.recruitment_v2_match($1,$2,'skill') as actual", [wanted, evidence])).rows;
+    assert.equal(actual, category, `${wanted} / ${evidence}`);
+  }
+  const scoreResume = async (scoringJob, evidence) => (await db.query(
+    "select smarthire_private.score_resume_requirements(jsonb_populate_record(null::public.jobs,$1::jsonb),$2::jsonb,'2026-12-06') as result",
+    [JSON.stringify(scoringJob), JSON.stringify(evidence)]
+  )).rows[0].result;
+  const scoringJob = {
+    required_skills: ["JavaScript", "PostgreSQL", "Node.js", "Java"],
+    required_qualifications: "Knowledge of JS, Postgres and NodeJS. Teamwork and SQL.",
+    preferred_qualifications: "JavaScript; Docker or Podman; Age under 30",
+    education_requirements: "Currently pursuing or holding a bachelor's degree in Information Technology, Computer Science, or a related field.",
+    experience_requirements: "No professional experience is required. Fresh graduates are welcome. Academic projects are accepted.",
+  };
+  const resume = {
+    skills: [{ name: "JavaScript", evidence: "Skills: JavaScript" }, { name: "Postgres", evidence: "Coursework: Postgres" },
+      { name: "Photoshop", evidence: "Skills: Photoshop" }],
+    education: [{ credential: "BSIT", status: "in_progress", evidence: "Currently pursuing BSIT" }],
+    experience: [],
+    certifications: [{ name: "Structured Query Language", evidence: "Structured Query Language certificate" }],
+    projects: [{ name: "Capstone", skills: ["NodeJS"], description: "Collaborated with a team to build the backend.",
+      evidence: "Collaborated with a team on a NodeJS capstone backend." }],
+  };
+  const improved = await scoreResume(scoringJob, resume);
+  assert.equal(improved.version, "concept-v2-resume");
+  assert.deepEqual(improved.breakdown.map((item) => [item.requirement, item.kind, item.category]), [
+    ["Java", "skill", "missing"], ["JavaScript", "skill", "exact"], ["Node.js", "skill", "equivalent"],
+    ["PostgreSQL", "skill", "equivalent"], ["SQL", "required", "equivalent"], ["Teamwork", "required", "related"],
+    [scoringJob.education_requirements.slice(0, -1).replace(/^Currently pursuing or holding a /, ""), "education", "equivalent"],
+    ["Docker or Podman", "preferred", "missing"],
+  ]);
+  assert.equal(improved.breakdown.find((item) => item.requirement === "Node.js").evidenceExcerpt, resume.projects[0].evidence);
+  assert.equal(improved.score, Math.round((4 + 4 + 4 + 4 + 2 + 3) / (6 * 4 + 3 + 1) * 100));
+  assert.equal(improved.recommended, false);
+  const dated = {
+    ...resume, education: [{ credential: "BS Information Technology", evidence: "BS Information Technology" }],
+    experience: [{ job_title: "Backend developer", start_date: "2022-01-01", description: "Developed REST APIs.",
+      skills: ["TypeScript"], evidence: "Backend developer; developed REST APIs using TypeScript." }],
+  };
+  const workMatch = await scoreResume({ required_skills: ["TS"], education_requirements: "Bachelor of Science in Information Technology",
+    experience_requirements: "2 years of backend developer" }, dated);
+  assert.deepEqual(workMatch.breakdown.map(({ category }) => category), ["equivalent", "equivalent", "missing"]);
+  const projectMatch = await scoreResume({ required_skills: [], experience_requirements: "Experience with backend development. Academic projects are accepted." }, resume);
+  assert.equal(projectMatch.breakdown[0].category, "related", "a hands-on capstone supplies related experience when projects are accepted");
+  const graduateMatch = await scoreResume({ required_skills: ["JavaScript"], description: "Fresh graduates are encouraged to apply.",
+    experience_requirements: "2 years of professional experience." }, resume);
+  assert.deepEqual(graduateMatch.breakdown.map(({ requirement, category }) => [requirement, category]), [["JavaScript", "exact"]]);
+  const aspiring = await scoreResume({ required_skills: ["Backend development"] },
+    { projects: [{ name: "Plans", description: "I want to build backend APIs.", evidence: "I want to build backend APIs." }] });
+  assert.equal(aspiring.breakdown[0].category, "missing");
+  const [{ profile }] = (await db.query("select smarthire_private.recruitment_score(jsonb_populate_record(null::public.jobs,$1::jsonb),$2,'2026-12-06') as profile",
+    [JSON.stringify(scoringJob), id(8)])).rows;
+  assert.equal(profile.version, "concept-v2");
+  assert.deepEqual(profile.breakdown.map(({ requirement, weight }) => [requirement, weight]),
+    improved.breakdown.map(({ requirement, weight }) => [requirement, weight]));
+  await as(8);
+  await assert.rejects(db.query("select smarthire_private.recruitment_v2_match('SQL','SQL','skill')"), { code: "42501" });
+  const scoreVersion = "c".repeat(64);
+  const scoreLease = id(88);
+  await run(`reset role; insert into storage.objects (bucket_id, name) values ('applicant-resumes','${id(8)}/applications/${scoreVersion}.pdf')`);
+  await as(2);
+  const [{ target: newScoringJob }] = (await db.query(
+    "select public.save_recruitment_draft($1,null,$2,$3) as target",
+    [companyOne, { ...scoringJob, title: "Evidence scoring", location: "Manila", description: "Development role" }, scoringJob.required_skills]
+  )).rows;
+  await run(`select public.publish_job_draft('${newScoringJob}')`);
+  await as(8);
+  await run(`select public.submit_resume_application('${newScoringJob}','${companyOne}','${scoreVersion}',true,true,true)`);
+  await run("reset role; set role service_role");
+  assert.equal((await rows(`select public.claim_queued_screening('${scoreLease}','${newScoringJob}','${id(8)}') as result`))[0].result.version, scoreVersion);
+  await db.query("select public.settle_queued_screening($1,$2,$3,$4,'completed',0)", [id(8), scoreVersion, scoreLease, resume]);
+  await as(2);
+  assert.deepEqual(await rows(`select compatibility_score, screening_status from public.job_applications where job_id='${newScoringJob}'`),
+    [{ compatibility_score: improved.score, screening_status: "completed" }]);
+  assert.deepEqual(await rows(`select * from public.employer_candidate_ranks('${newScoringJob}',array['${id(8)}'::uuid])`),
+    [{ applicant_id: id(8), rank: 1 }]);
+  console.log(`PASS: ${pairs.length} semantic regressions plus compound requirements, deduplication, degree aliases, projects, evidence, weights and source parity`);
   console.log("PASS: Versioned application screening, exclusive claims, PDF-derived matching, consent separation, withdrawal and company isolation");
   console.log("PASS: Private request counters, account isolation, role restrictions, and quota expiry");
   console.log(`PASS: ${pairs.length}/${pairs.length} semantic labels, scoring, recommendations, privacy and immutable application evidence`);

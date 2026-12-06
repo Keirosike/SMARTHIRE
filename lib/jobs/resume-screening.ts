@@ -4,12 +4,13 @@ import { type SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { readOwnedResume, resumeWriter, resumeServiceClient, submittedResumePath } from "@/lib/applicant/resume-storage";
 import { isValidResume, resumeMaxBytes, resumeMimeType } from "@/lib/applicant/resume-validation";
-import { recruitmentInstructions, recruitmentSchema, validateRecruitmentExtraction } from "@/lib/applicant/resume-analysis";
+import { recruitmentInstructions, recruitmentOutputTokens, recruitmentSchema, validateRecruitmentExtraction } from "@/lib/applicant/resume-analysis";
 import { resumeScreeningMode } from "@/lib/jobs/screening-config";
 
+const maxExtractionCharacters = 128_000;
 const responseSchema = z.object({ candidates: z.array(z.object({
   finishReason: z.literal("STOP"),
-  content: z.object({ parts: z.array(z.object({ text: z.string().max(24000).optional(), thought: z.boolean().optional() })) }),
+  content: z.object({ parts: z.array(z.object({ text: z.string().max(maxExtractionCharacters).optional(), thought: z.boolean().optional() })) }),
 })).min(1) });
 
 export async function snapshotResume(client: SupabaseClient, applicant: string) {
@@ -39,11 +40,11 @@ async function extractResume(bytes: Uint8Array): Promise<Result> {
   try {
     const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", {
       method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      signal: AbortSignal.timeout(12000), cache: "no-store",
+      signal: AbortSignal.timeout(25000), cache: "no-store",
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: recruitmentInstructions }] },
         contents: [{ parts: [{ text: "Extract the evidenced qualifications." }, { inlineData: { mimeType: resumeMimeType, data: Buffer.from(bytes).toString("base64") } }] }],
-        generationConfig: { maxOutputTokens: 4800, responseMimeType: "application/json", responseJsonSchema: recruitmentSchema },
+        generationConfig: { maxOutputTokens: recruitmentOutputTokens, responseMimeType: "application/json", responseJsonSchema: recruitmentSchema },
       }),
     });
     const outcome = response.status === 429 ? "provider_quota" : response.status >= 500 ? "temporary" : null;
@@ -56,7 +57,7 @@ async function extractResume(bytes: Uint8Array): Promise<Result> {
     const parsed = responseSchema.safeParse(await response.json().catch(() => null));
     if (!parsed.success) return { outcome: "invalid" };
     const raw = parsed.data.candidates[0].content.parts.filter((part) => !part.thought).map((part) => part.text ?? "").join("");
-    const json = z.string().min(1).max(24000).transform((value, context) => {
+    const json = z.string().min(1).max(maxExtractionCharacters).transform((value, context) => {
       try { return JSON.parse(value) as unknown; } catch {
         context.addIssue({ code: "custom", message: "Invalid JSON" });
         return z.NEVER;

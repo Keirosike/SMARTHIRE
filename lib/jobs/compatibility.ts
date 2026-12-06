@@ -5,7 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 export type Compatibility = {
   version: string; score: number; recommended: boolean;
   breakdown: { requirement: string; kind: string; weight: number; credit: number;
-    category: "exact" | "equivalent" | "related" | "missing"; source: string | null; concept?: string | null; evidenceLabel?: string | null }[];
+    category: "exact" | "equivalent" | "related" | "missing"; source: string | null; concept?: string | null;
+    evidenceLabel?: string | null; evidenceExcerpt?: string | null }[];
 };
 
 export async function getMyCompatibility(targets: string[]) {

@@ -1,10 +1,12 @@
 import { PDFDocument } from "pdf-lib";
-import { recruitmentInstructions, recruitmentSchema, validateRecruitmentExtraction, resumeInstructions, resumeResponseSchema, validateResumeAnalysis } from "../../lib/applicant/resume-analysis.ts";
+import { recruitmentInstructions, recruitmentOutputTokens, recruitmentSchema, validateRecruitmentExtraction, resumeInstructions, resumeResponseSchema, validateResumeAnalysis } from "../../lib/applicant/resume-analysis.ts";
 
 const key = process.env.GEMINI_API_KEY?.trim();
 const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.1-flash-lite";
 if (!key || !/^gemini-[a-z0-9.-]+$/i.test(model)) throw new Error("Configure a Gemini model and server API key.");
 const automatic = process.argv.includes("--automatic");
+const extendedSkills = ["JavaScript", "TypeScript", "Node.js", "React", "PostgreSQL", "Docker", "Git", "Linux",
+  "Python", "HTML", "CSS", "Teamwork", "Communication"];
 
 const fixtures = [
   {
@@ -14,6 +16,11 @@ const fixtures = [
       "Education: Sample Technical Institute, Diploma in Information Technology", "2021-08-01 to 2023-06-30.",
       "Experience: Fictional Workshop, Reporting Assistant", "2023-07-01 to 2025-01-31. Built SQL reports and Excel reporting tables.",
       "Certification: Sample Data Literacy Certificate.", "Project: Fictional Stock Tracker built using SQL.",
+      ...(automatic ? [
+        "Technical skills: JavaScript, TypeScript, Node.js, React, PostgreSQL, Docker.",
+        "Other technical skills: Git, Linux, Python, HTML, CSS.",
+        "Interpersonal skills: Teamwork, Communication.",
+      ] : []),
     ],
     check: (result) => ({
       skills: result.skills.some(({ name }) => /excel/i.test(name)) && result.skills.some(({ name }) => /sql/i.test(name)),
@@ -25,7 +32,9 @@ const fixtures = [
         && entry.start_date === "2023-07-01" && entry.end_date === "2025-01-31"),
       evidence: [...result.skills, ...result.education, ...result.experience].every((entry) => !!entry.evidence),
       ...(automatic ? { certification: result.certifications.some(({ name }) => /data literacy/i.test(name)),
-        project: result.projects.some(({ name }) => /stock tracker/i.test(name)) } : { feedback: result.feedback.length > 0 }),
+        project: result.projects.some(({ name }) => /stock tracker/i.test(name)),
+        extendedSkills: extendedSkills.every((skill) => result.skills.some(({ name }) =>
+          name.toLowerCase().replaceAll(".", "").trim() === skill.toLowerCase().replaceAll(".", ""))) } : { feedback: result.feedback.length > 0 }),
     }),
   },
   {
@@ -56,7 +65,7 @@ for (const fixture of fixtures) {
         systemInstruction: { parts: [{ text: automatic ? recruitmentInstructions : resumeInstructions }] },
         contents: [{ parts: [{ text: "Extract the evidenced qualifications." },
           { inlineData: { mimeType: "application/pdf", data: Buffer.from(await document.save()).toString("base64") } }] }],
-        generationConfig: { maxOutputTokens: 4800, responseMimeType: "application/json", responseJsonSchema: automatic ? recruitmentSchema : resumeResponseSchema },
+        generationConfig: { maxOutputTokens: automatic ? recruitmentOutputTokens : 4800, responseMimeType: "application/json", responseJsonSchema: automatic ? recruitmentSchema : resumeResponseSchema },
       }),
     });
     if (!response.ok) {

@@ -135,7 +135,7 @@ export async function CandidateWorkspace({ jobId, shortlist = false, params, rev
                   <ApplicationStatus status={row.status} />
                   {row.compatibility?.breakdown.length ? <span className="block text-xs font-semibold text-hire-dark">
                     {rankByApplicant.has(row.applicant_id) && `Rank ${rankByApplicant.get(row.applicant_id)} · `}
-                    {row.compatibility.score}% match{row.compatibility.version === "concept-v1-resume" && " · Provisional"}
+                    {row.compatibility.score}% match{row.compatibility.version.endsWith("-resume") && " · Provisional"}
                     {row.compatibility.recommended && <span className="block text-emerald-800">Shortlist recommendation</span>}
                   </span> : <span className="muted block text-xs">Unranked</span>}
                   {row.screening_status && <span className="muted block text-xs">{screeningLabel(row.screening_status, row.screening_retry_at ?? row.screening_started_at ?? row.submitted_at)}</span>}
@@ -168,7 +168,7 @@ function Candidate({ row, rank }: { row: Application; rank?: number }) {
     {row.screening_status && <p className="muted text-sm">{screeningLabel(row.screening_status, row.screening_retry_at ?? row.screening_started_at ?? row.submitted_at)}
       {row.screening_status === "completed" && " · AI-extracted qualifications are provisional"}</p>}
     {row.screening_correction && <p className="whitespace-pre-wrap break-words text-sm"><strong>Applicant-reported correction</strong> {row.screening_correction}</p>}
-    {row.screening_correction && row.compatibility?.version === "concept-v1-resume" && <details className="space-y-2 text-sm">
+    {row.screening_correction && row.compatibility?.version.endsWith("-resume") && <details className="space-y-2 text-sm">
       <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-blue-800">Verify a missing résumé skill</summary>
       <JobAction action={confirmScreeningSkill.bind(null, row.job_id, row.applicant_id)} label="Verify skill and update score" success="Score revised.">
         <label className="grid gap-1">Skill shown in the submitted PDF<input name="skill" required maxLength={80} className={controlClass} /></label>

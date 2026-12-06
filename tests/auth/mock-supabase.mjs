@@ -288,8 +288,13 @@ export function createAuthMock({ beforeRequest } = {}) {
         const result = body.extracted;
         row.screening_status = result ? "completed" : body.outcome === "provider_quota" ? "pending" : "failed";
         row.shared_qualifications = result ? { ...result, skills: result.skills.map(({ name }) => name) } : null;
-        row.compatibility = result && row.ranking_consent
-          ? { ...fixtureCompatibility(jobs.find(({ id }) => id === row.job_id), result.skills), version: "concept-v1-resume" } : null;
+        row.compatibility = null;
+        if (result && row.ranking_consent) {
+          const score = fixtureCompatibility(jobs.find(({ id }) => id === row.job_id), result.skills);
+          row.compatibility = { ...score, version: "concept-v2-resume", breakdown: score.breakdown.map((item) => ({
+            ...item, evidenceExcerpt: result.skills.find(({ name }) => name.toLowerCase() === item.requirement.toLowerCase())?.evidence,
+          })) };
+        }
       }
       return respond(null);
     }

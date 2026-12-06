@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PDFDocument } from "pdf-lib";
 import { hasPdfHeader, isValidResume, resumeMaxBytes } from "../lib/applicant/resume-validation.ts";
-import { validateRecruitmentExtraction, validateResumeAnalysis } from "../lib/applicant/resume-analysis.ts";
+import { recruitmentSchema, validateRecruitmentExtraction, validateResumeAnalysis } from "../lib/applicant/resume-analysis.ts";
 import { readUpload } from "../lib/http/read-upload.ts";
 
 test("uploaded bytes are bounded, including requests without a content-length header", async () => {
@@ -41,4 +41,27 @@ test("screening handles ambiguous years and rejects invalid provider shapes", ()
   assert.equal(validateResumeAnalysis(result)?.education[0].end_date, null);
   assert.equal(validateResumeAnalysis({ ...result, feedback: [] }), null);
   assert.equal(validateResumeAnalysis({ ...result, skills: [42] }), null);
+});
+
+test("recruitment extraction retains more than 12 skills and the evidence in every section", () => {
+  const skills = Array.from({ length: 25 }, (_, index) => ({ name: `Skill ${index}`, evidence: `Used skill ${index} in a project.` }));
+  const evidence = "Joined the team capstone and implemented the database.";
+  const payload = {
+    skills,
+    education: [{ credential: "BSIT", institution: "Fixture University", field_of_study: null,
+      start_date: null, end_date: null, evidence: "Currently pursuing BSIT.", status: "in_progress" }],
+    experience: [{ employer: "Fixture organization", job_title: "Assistant", description: null, skills: skills.map(({ name }) => name),
+      start_date: "2024-01-01", end_date: null, evidence }],
+    projects: Array.from({ length: 8 }, (_, index) => ({ name: `Project ${index}`, evidence, skills: ["SQL"] })),
+    certifications: [{ name: "Fixture certificate", evidence: "Completed the fixture certificate." }],
+  };
+  assert.deepEqual(validateRecruitmentExtraction(payload), payload);
+  assert.equal(recruitmentSchema.properties.skills.maxItems, undefined);
+  assert.equal(validateResumeAnalysis({ ...payload, feedback: ["Verify the skill list."] }), null);
+});
+
+test("recruitment extraction rejects skills without supporting excerpts", () => {
+  assert.equal(validateRecruitmentExtraction({
+    skills: [{ name: "SQL", evidence: " " }], education: [], experience: [], projects: [], certifications: [],
+  }), null);
 });

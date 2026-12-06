@@ -398,7 +398,15 @@ try {
       assert.equal(await page.locator(canvas).evaluate((element) => getComputedStyle(element).backgroundColor),
         "rgb(243, 244, 246)", `${name} uses the shared gray canvas`);
     }
-    if (name === "landing") await page.waitForFunction(() => document.querySelector("#home img.hero-image")?.naturalWidth > 0);
+    if (name === "landing") {
+      await page.waitForFunction(() => document.querySelector("#home img.hero-image")?.naturalWidth > 0);
+      await page.locator("#about").getByText(/uses Google Gemini to process submitted résumé PDFs/).waitFor();
+    }
+    if (name === "job-application") {
+      const resumePrivacy = page.getByRole("link", { name: "Résumé privacy" });
+      assert.equal(await resumePrivacy.getAttribute("href"), "/#about");
+      assert.equal(await page.getByText(/help the employer rank applications/).count(), 0);
+    }
     if (name === "applicant-personal") await page.getByText("Edit personal information", { exact: true }).click();
     if (name === "applicant-education") await page.locator("#education summary").filter({ hasText: "Add education" }).click();
     if (name === "applicant-skills") await page.locator("#skills summary").filter({ hasText: "Add skill" }).click();
@@ -635,7 +643,6 @@ try {
   await applicant.getByText("0% compatibility", { exact: true }).waitFor();
   const shareResume = applicant.getByRole("checkbox", { name: /Share this PDF/ });
   assert.equal(await applicant.getByRole("checkbox").count(), 1);
-  await applicant.getByText(/SmartHire sends the submitted PDF to Google Gemini/).waitFor();
   for (const width of widths) {
     await applicant.setViewportSize({ width, height: 360 });
     await shareResume.focus();
@@ -661,6 +668,9 @@ try {
   releaseScreening();
   pendingScreeningWrite = undefined;
   await submittedList.getByText("Screening completed", { exact: true }).waitFor({ timeout: 25_000 });
+  await submittedList.getByRole("link", { name: /Sample Applicant/ }).click();
+  await employer.getByText("50% compatibility", { exact: true }).click();
+  await employer.getByText("“Communicated weekly order updates.”", { exact: true }).waitFor();
   await applicant.reload();
   assert.equal(await applicant.getByText(/Screening completed|Withdraw AI consent|Report a screening correction/).count(), 0);
   assert.equal(mock.applications.find(({ applicant_id }) => applicant_id === applicantRecord.user.id)?.compatibility.score, 50);

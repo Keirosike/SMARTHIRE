@@ -4,10 +4,10 @@ const labels = { exact: "Exact", equivalent: "Equivalent", related: "Related evi
 const kinds: Record<string, string> = { skill: "Required skill", required: "Required qualification", education: "Education",
   experience: "Experience", preferred: "Preferred qualification" };
 const sources: Record<string, string> = { skill: "Skill or qualification", education: "Education",
-  experience: "Work entry", duty: "Responsibilities or project evidence" };
+  experience: "Work entry", duty: "Responsibilities or project evidence", certification: "Certification", project: "Project" };
 
 export function CompatibilityBreakdown({ value, employer = false }: { value: Compatibility; employer?: boolean }) {
-  const provisional = value.version === "concept-v1-resume";
+  const provisional = value.version.endsWith("-resume");
   const contributions = Object.entries(kinds).flatMap(([kind, label]) => {
     const entries = value.breakdown.filter((item) => item.kind === kind);
     return entries.length ? [{ label, earned: entries.reduce((sum, item) => sum + item.weight * item.credit, 0),
@@ -18,7 +18,7 @@ export function CompatibilityBreakdown({ value, employer = false }: { value: Com
       {value.breakdown.length ? value.score + "% compatibility" : "No scorable requirements"}
       {employer && value.recommended && <span className="ml-2 rounded bg-emerald-100 px-2 text-emerald-900">Recommended for review</span>}
     </summary>
-    <p className="muted">{provisional ? "Provisional score from AI-extracted résumé qualifications." : "Weighted evidence from confirmed profile qualifications."} Exact and equivalent evidence earns full credit. Related evidence earns half credit. Missing evidence can be checked during manual review.</p>
+    <p className="muted">{provisional ? "Provisional score from the submitted résumé." : "Compatibility estimate from your saved profile."} Exact and equivalent evidence earns full credit. Related evidence earns half credit.</p>
     {employer && contributions.length > 0 && <dl className="mt-2 grid gap-1 sm:grid-cols-2">
       {contributions.map(({ label, earned, possible }) => <div key={label} className="flex flex-wrap gap-x-2"><dt>{label}</dt><dd className="font-semibold">{earned}/{possible} points</dd></div>)}
     </dl>}
@@ -30,6 +30,7 @@ export function CompatibilityBreakdown({ value, employer = false }: { value: Com
         <p>{kinds[item.kind] ?? item.kind} · {labels[item.category]} · {item.weight * item.credit}/{item.weight} points</p>
         {item.source && <p className="muted">{sources[item.source] ?? item.source}
           {item.evidenceLabel ? " · " + item.evidenceLabel : ""}{item.concept ? " · " + item.concept.replaceAll("-", " ") : ""}</p>}
+        {item.evidenceExcerpt && <p className="muted break-words">“{item.evidenceExcerpt}”</p>}
       </li>)}
     </ul>
     <p className="muted mt-2 text-xs">Scoring version {value.version}</p>
