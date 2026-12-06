@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { confirmScreeningSkill, hideDeclinedCandidate, reviewApplication } from "@/app/jobs/actions";
 import { JobAction } from "@/components/jobs/JobAction";
@@ -29,8 +29,8 @@ type Application = {
   screening_status: string | null; screening_retry_at: string | null; screening_started_at: string | null; screening_correction: string | null;
 };
 
-export async function CandidateWorkspace({ jobId, shortlist = false, params }: {
-  jobId?: string; shortlist?: boolean; params: SearchParams;
+export async function CandidateWorkspace({ jobId, shortlist = false, params, review }: {
+  jobId?: string; shortlist?: boolean; params: SearchParams; review?: { job: string; applicant: string };
 }) {
   const { client, company, owner, ready, error } = await employerWorkspace();
   const title = shortlist ? "Shortlisted candidates" : "Candidates";
@@ -42,6 +42,7 @@ export async function CandidateWorkspace({ jobId, shortlist = false, params }: {
     </ResultState></>;
   }
   if (jobId && !z.uuid().safeParse(jobId).success) notFound();
+  if (review && (!z.uuid().safeParse(review.job).success || !z.uuid().safeParse(review.applicant).success)) notFound();
   const q = textParam(params.q);
   const status = shortlist ? "shortlisted" : applicationStatuses.find(([value]) => value === params.status)?.[0] ?? "";
   const page = pageParam(params.page);
@@ -51,33 +52,58 @@ export async function CandidateWorkspace({ jobId, shortlist = false, params }: {
   if (options.error) return <><PageHeading title={title} /><ResultState error>Company jobs could not be loaded.</ResultState></>;
   const selected = options.data?.find(({ id }) => id === (jobId ?? params.job));
   if (jobId && !selected) notFound();
-  const href = jobId ? "/employer/jobs/" + jobId + "/candidates" : shortlist ? "/employer/shortlisted" : "/employer/candidates";
+  const href = jobId ? "/employer/jobs/" + jobId + "/candidates" : "/employer/shortlisted";
+  const filterParams = (next: number) => new URLSearchParams({
+    q, status: shortlist ? "" : status, job: jobId ? "" : selected?.id ?? "", page: String(next),
+  });
+  const pageHref = (next: number) => href + "?" + filterParams(next) + "#candidate-results";
+  const reviewHref = (job: string, applicant: string) => {
+    const search = filterParams(page);
+    if (shortlist) search.set("scope", "shortlist");
+    return `/employer/jobs/${job}/candidates/${applicant}?${search}`;
+  };
+  if (!review && typeof params.candidate === "string") {
+    const [job, applicant] = params.candidate.split("_");
+    if (z.uuid().safeParse(job).success && z.uuid().safeParse(applicant).success && (!jobId || job === jobId)) {
+      redirect(reviewHref(job, applicant));
+    }
+  }
   let query = client.from("job_applications").select(
     "job_id,applicant_id,applicant_name,job_title,contact_email,share_profile_resume,matched_skills,required_skill_count,status,submitted_at,shared_qualifications,compatibility,screening_status,screening_retry_at,screening_started_at,screening_correction,jobs!inner(company_id,required_skills)",
     { count: "exact" },
   ).eq("jobs.company_id", company.id).is("employer_hidden_at", null);
-  if (selected) query = query.eq("job_id", selected.id);
-  if (status) query = query.eq("status", status);
-  if (q) query = query.or(["applicant_name", "job_title"].map((field) => field + ".ilike." + patternParam(q)).join(","));
-  if (selected) query = query.order("compatibility_score", { ascending: false, nullsFirst: false });
+  if (review) {
+    query = query.eq("job_id", review.job).eq("applicant_id", review.applicant).limit(1);
+  } else {
+    if (selected) query = query.eq("job_id", selected.id).order("compatibility_score", { ascending: false, nullsFirst: false });
+    if (status) query = query.eq("status", status);
+    if (q) query = query.or(["applicant_name", "job_title"].map((field) => field + ".ilike." + patternParam(q)).join(","));
+  }
   const offset = (page - 1) * 15;
-  const { data, error: applicationsError, count } = await query.order("submitted_at", { ascending: !!selected })
-    .order("job_id").order("applicant_id").range(offset, offset + 15).returns<Application[]>();
+  const result = review ? query : query.order("submitted_at", { ascending: !!selected })
+    .order("job_id").order("applicant_id").range(offset, offset + 15);
+  const { data, error: applicationsError, count } = await result.returns<Application[]>();
   const rows = data?.slice(0, 15) ?? [];
   const scored = rows.filter((row) => row.compatibility?.breakdown.length);
-  const ranks = selected && scored.length ? await client.rpc("employer_candidate_ranks", {
-    target: selected.id, candidates: scored.map((row) => row.applicant_id),
+  const rankedJob = review?.job ?? selected?.id;
+  const ranks = rankedJob && scored.length ? await client.rpc("employer_candidate_ranks", {
+    target: rankedJob, candidates: scored.map((row) => row.applicant_id),
   }) : null;
   const rankRows = candidateRanks.safeParse(ranks?.data).data;
   const rankByApplicant = new Map(rankRows?.map(({ applicant_id, rank }) => [applicant_id, rank]));
   const activeScreenings = rows.filter((row) => screeningInProgress(row.screening_status, row.screening_retry_at ?? row.screening_started_at ?? row.submitted_at));
   const retryAt = activeScreenings.map((row) => row.screening_retry_at ?? "").sort()[0] || undefined;
-  const rowKey = (row: Application) => row.job_id + "_" + row.applicant_id;
-  const selectedCandidate = rows.find((row) => rowKey(row) === params.candidate);
-  const candidate = selectedCandidate ?? rows[0];
-  const pageHref = (next: number) => href + "?" + new URLSearchParams({
-    q, status: shortlist ? "" : status, job: selected?.id ?? "", page: String(next),
-  });
+  if (review) {
+    const candidate = rows[0];
+    if (!candidate && !applicationsError) redirect(pageHref(page));
+    return <>
+      {activeScreenings.length > 0 && <ScreeningRefresh retryAt={retryAt} />}
+      <PageHeading title="Candidate review"
+        actions={<Link className="button outline" href={pageHref(page)}>Back to candidates</Link>} />
+      {candidate ? <Candidate row={candidate} rank={rankByApplicant.get(candidate.applicant_id)} />
+        : <ResultState error>The application could not be loaded.</ResultState>}
+    </>;
+  }
   const heading = jobId && selected ? "Candidates for " + selected.title : title;
   return <>
     {activeScreenings.length > 0 && <ScreeningRefresh retryAt={retryAt} />}
@@ -92,14 +118,14 @@ export async function CandidateWorkspace({ jobId, shortlist = false, params }: {
       </label>} />
     {applicationsError ? <ResultState error>Applications could not be loaded.</ResultState> : <>
       {ranks && !rankRows && <p className="muted text-sm" role="status">Rank numbers are unavailable. Stored scores are still shown.</p>}
-      {count !== null && <p className="muted text-sm">{count} {count === 1 ? "candidate" : "candidates"}</p>}
-      {!candidate ? <ResultState>No candidates match your filters.</ResultState> :
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(13rem,1fr)_minmax(0,2fr)]">
-          <ul className={(selectedCandidate ? "hidden lg:grid" : "grid") + " min-w-0 gap-2"} aria-label="Candidates">
-            {rows.map((row) => <li key={rowKey(row)}>
-              <Link href={pageHref(page) + "&candidate=" + rowKey(row) + "#candidate-review"}
-                aria-current={row === candidate ? "true" : undefined}
-                className="flex min-h-11 items-start gap-3 rounded-lg border border-hire-line bg-white p-3 hover:border-hire lg:aria-[current=true]:border-hire lg:aria-[current=true]:bg-hire-pale">
+      <p id="candidate-results" tabIndex={-1} className="muted scroll-mt-24 text-sm">
+        {count === null ? "Results" : `${count} ${count === 1 ? "candidate" : "candidates"}`}
+      </p>
+      {!rows.length ? <ResultState>No candidates match your filters.</ResultState> :
+          <ul className="grid min-w-0 gap-2 sm:grid-cols-2" aria-label="Candidates">
+            {rows.map((row) => <li key={row.job_id + "_" + row.applicant_id}>
+              <Link href={reviewHref(row.job_id, row.applicant_id)}
+                className="flex h-full min-h-11 items-start gap-3 break-words rounded-lg border border-hire-line bg-white p-3 hover:border-hire">
                 <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-hire-pale font-semibold text-hire-dark">
                   {row.applicant_name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}
                 </span>
@@ -116,13 +142,7 @@ export async function CandidateWorkspace({ jobId, shortlist = false, params }: {
                 </span>
               </Link>
             </li>)}
-          </ul>
-          <section id="candidate-review" aria-label="Candidate review"
-            className={(selectedCandidate ? "block" : "hidden lg:block") + " min-w-0 space-y-2"}>
-            <Link className="button outline lg:hidden" href={pageHref(page)}>Back to candidates</Link>
-            <Candidate row={candidate} rank={rankByApplicant.get(candidate.applicant_id)} />
-          </section>
-        </div>}
+          </ul>}
       <Pagination page={page} hasNext={(data?.length ?? 0) > 15}
         href={pageHref} />
     </>}

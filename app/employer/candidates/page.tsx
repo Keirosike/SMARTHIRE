@@ -1,6 +1,5 @@
-import { CandidateWorkspace } from "@/components/employer/CandidateWorkspace";
-import type { SearchParams } from "@/lib/jobs/search";
+import { redirect } from "next/navigation";
 
-export default async function Page({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  return <CandidateWorkspace params={await searchParams} />;
+export default function Page() {
+  redirect("/employer/jobs");
 }

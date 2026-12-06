@@ -4,7 +4,7 @@ import { getCurrentAccount } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { CompanyMark } from "@/components/jobs/CompanyMark";
 import { CompatibilityBreakdown } from "@/components/jobs/CompatibilityBreakdown";
-import { getMyCompatibility, type Compatibility } from "@/lib/jobs/compatibility";
+import { getMyCompatibility } from "@/lib/jobs/compatibility";
 import { RecruitmentDescription } from "@/components/jobs/RecruitmentDescription";
 import { listingDate } from "@/lib/jobs/search";
 import { getPublicJob } from "@/lib/jobs/public-detail";
@@ -23,24 +23,21 @@ async function getApplicationState(jobId: string, userId: string) {
   return { hasResume: stored.data?.some(({ name }) => name === resumeFilename) ?? false, applicationError: !!stored.error };
 }
 
-export async function JobDetails({ id, preview }: { id: string; preview?: { score?: Compatibility; unavailable: boolean } }) {
+export async function JobDetails({ id }: { id: string }) {
   const result = await getPublicJob(id);
   if (!result) notFound();
   const { data: job, error } = result;
   if (error) return <p className="card" role="alert">The job could not be loaded.</p>;
-  if (!job) {
-    if (preview) return <p className="card" role="status">This listing is no longer available.</p>;
-    notFound();
-  }
+  if (!job) notFound();
   const account = await getCurrentAccount();
   const applicant = account.status === "active" && account.role === "applicant";
   const [{ score, unavailable }, application] = await Promise.all([
-    preview ?? getMyCompatibility([id]).then(({ scores, unavailable }) => ({ score: scores[id], unavailable })),
+    getMyCompatibility([id]).then(({ scores, unavailable }) => ({ score: scores[id], unavailable })),
     applicant ? getApplicationState(id, account.user.id) : null,
   ]);
   const { applied, hasResume, applicationError } = application ?? {};
   const screening = resumeScreeningMode();
-  const structured = preview ? null : jobPostingData(job, "/jobs/" + id);
+  const structured = jobPostingData(job, "/jobs/" + id);
 
   return (
     <article className="card space-y-4 break-words">
@@ -49,7 +46,7 @@ export async function JobDetails({ id, preview }: { id: string; preview?: { scor
       <div className="workspace-hero flex items-start gap-3">
         <CompanyMark jobId={id} showLogo={job.show_company_logo} />
         <div>
-          {preview ? <h2 className="text-2xl font-semibold">{job.title}</h2> : <h1 className="text-2xl font-semibold">{job.title}</h1>}
+          <h1 className="text-2xl font-semibold">{job.title}</h1>
           <p className="text-white">{job.company_name} · {job.location}</p>
         </div>
       </div>

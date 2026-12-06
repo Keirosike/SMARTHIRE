@@ -43,6 +43,10 @@ export function jobFilters(params: SearchParams) {
   };
 }
 
+export function jobSearchQuery(filters: ReturnType<typeof jobFilters>, page = filters.page) {
+  return new URLSearchParams({ ...filters, page: String(page), size: String(filters.size) });
+}
+
 export async function getOpenJobs(params: SearchParams, pageSize?: number, projectUrl?: string) {
   const filters = jobFilters(params);
   const size = pageSize ?? filters.size;

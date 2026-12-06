@@ -77,7 +77,7 @@ async function Dashboard({ client, companyId, ready }: {
             </div>
           </li>)}</ul>
         ) : <p className="muted text-sm">Your recent applications will appear here.</p>}
-        <Link className="button outline" href="/employer/candidates">Review candidates</Link>
+        <Link className="button outline" href="/employer/jobs">Manage jobs</Link>
       </Panel>
       <Panel className="space-y-3">
         <h2 className="text-lg font-bold">Listing activity</h2>

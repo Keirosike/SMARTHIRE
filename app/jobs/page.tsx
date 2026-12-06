@@ -1,11 +1,11 @@
+import { redirect } from "next/navigation";
 import { PublicJobNavigation } from "@/components/jobs/PublicJobNavigation";
 import { Footer } from "@/components/shared/Footer";
 import { PageHeading, Panel, Pagination, ResultState } from "@/components/shared/Workspace";
 import { JobFilters, JobSearch } from "@/components/jobs/JobSearch";
 import { ListingCard } from "@/components/jobs/ListingCard";
-import { getOpenJobs, jobFilters, type SearchParams } from "@/lib/jobs/search";
+import { getOpenJobs, jobFilters, jobSearchQuery, type SearchParams } from "@/lib/jobs/search";
 import { getMyCompatibility } from "@/lib/jobs/compatibility";
-import { JobDetails } from "@/components/jobs/JobDetails";
 import { DashboardDisclosure } from "@/components/shared/DashboardDisclosure";
 import { publicMetadata } from "@/lib/seo";
 
@@ -17,9 +17,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
   const params = await searchParams;
   const filters = jobFilters(params);
   const { data, error, hasNext } = await getOpenJobs(params);
+  const query = jobSearchQuery(filters).toString();
+  const previouslySelected = data.find(({ id }) => id === params.selected);
+  if (previouslySelected) redirect(`/jobs/${previouslySelected.id}?${query}`);
   const { scores, unavailable } = await getMyCompatibility(data.map(({ id }) => id));
-  const href = (page: number) => "/jobs?" + new URLSearchParams({ ...filters, page: String(page), size: String(filters.size) });
-  const selected = data.find(({ id }) => id === params.selected) ?? data[0];
+  const href = (page: number) => "/jobs?" + jobSearchQuery(filters, page) + "#open-positions";
   return <>
     <a className="skip" href="#main">Skip to content</a>
     <PublicJobNavigation />
@@ -38,21 +40,16 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
             </Panel>
           </aside>
           <div className="min-w-0 space-y-3">
-            <h2 className="text-xl font-semibold">Open positions</h2>
+            <h2 id="open-positions" tabIndex={-1} className="scroll-mt-24 text-xl font-semibold">Open positions</h2>
             {unavailable && <p className="muted text-sm" role="status">Compatibility previews are temporarily unavailable.</p>}
-            {error ? <ResultState error>Listings could not be loaded.</ResultState> : !selected ?
+            {error ? <ResultState error>Listings could not be loaded.</ResultState> : !data.length ?
               <ResultState>No open jobs match your search.</ResultState> :
-              <div className="grid items-start gap-4 lg:grid-cols-[minmax(16rem,1fr)_minmax(0,1.65fr)]">
-                <ul className="grid min-w-0 gap-2 sm:grid-cols-2 lg:grid-cols-1">
+                <ul className="grid min-w-0 gap-3 sm:grid-cols-2">
                   {data.map((job) => <li key={job.id} className="min-w-0">
-                    <ListingCard job={job} selected={job.id === selected.id} selectionHref={href(filters.page) + "&selected=" + job.id}
+                    <ListingCard job={job} compact detailsHref={`/jobs/${job.id}?${query}`}
                       percentage={scores[job.id]?.breakdown.length ? scores[job.id].score : undefined} />
                   </li>)}
-                </ul>
-                <section aria-label="Selected job details" className="hidden min-w-0 lg:block">
-                  <JobDetails id={selected.id} preview={{ score: scores[selected.id], unavailable }} />
-                </section>
-              </div>}
+                </ul>}
             {!error && <Pagination href={href} page={filters.page} hasNext={hasNext} />}
           </div>
         </div>

@@ -25,7 +25,7 @@ export function JobEditor({ job, ready }: { job?: RecruitmentListing; ready: boo
   const published = !!job?.published_at;
   const action = job?.published_at ? editJobListing.bind(null, job.id) : saveJobDraft.bind(null, job?.id ?? null);
   const values = job ? { ...job, skills: job.required_skills.join(", "), required_skills: undefined,
-    show_company_logo: job.show_company_logo ? "Show on this listing" : "Keep private" } : undefined;
+    show_company_logo: job.show_company_logo ? "Show on this listing" : "Keep private" } : { show_company_logo: "Show on this listing" };
   return <>
     <PageHeading title={published ? "Edit job listing" : job ? "Edit job draft" : "Post a job"}
       description={published ? "Update the job details and application requirements." : "Save your listing as a draft to preview it before publishing."}

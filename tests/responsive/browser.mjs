@@ -241,7 +241,7 @@ try {
     [guest, "/", "Find your next job in the Philippines", "landing", [375, 1440]],
     [guest, "/missing-page", "This page could not be found.", "not-found", [390, 1440]],
     [guest, "/jobs", "Find jobs", "jobs", [390, 1440]],
-    [guest, "/jobs?selected=" + sampleJob.id, "Find jobs", "selected-job", [390, 1440]],
+    [guest, "/jobs?q=Workshop", "Find jobs", "job-results-navigation", [390, 1440]],
     [guest, "/jobs/" + sampleJob.id, sampleJob.title, "job-detail", [320, 1440]],
     [applicant, "/jobs/" + sampleJob.id, sampleJob.title, "job-application", [320]],
     [guest, "/login", "Sign in", "login", [390, 1440]],
@@ -286,10 +286,9 @@ try {
     [employer, "/employer/jobs/" + sampleDraft.id + "/edit", "Edit job draft", "job-edit", []],
     [employer, "/employer/jobs/" + editableListing.id + "/edit", "Edit job listing", "published-job-edit", []],
     [employer, "/employer/jobs/" + sampleDraft.id + "/preview", "Draft preview", "job-preview", []],
-    [employer, "/employer/candidates", "Candidates", "candidates", []],
     [employer, "/employer/jobs/" + sampleJob.id + "/candidates", "Candidates for " + sampleJob.title, "ranked-candidates", [390, 1440]],
-    [employer, "/employer/jobs/" + sampleJob.id + "/candidates?candidate=" + sampleJob.id + "_" + mock.applications[0].applicant_id,
-      "Candidates for " + sampleJob.title, "candidate-review", [390, 1440]],
+    [employer, "/employer/jobs/" + sampleJob.id + "/candidates/" + mock.applications[0].applicant_id,
+      "Candidate review", "candidate-review", [390, 1440]],
     [employer, "/employer/shortlisted", "Shortlisted candidates", "shortlist", [390, 1440]],
     [employer, "/employer/settings", "Account settings", "employer-settings", []],
     [admin, "/admin", "Admin Dashboard", "admin", [360, 1440]],
@@ -432,21 +431,22 @@ try {
     if (name === "ranked-candidates") {
       const candidates = page.getByRole("list", { name: "Candidates" });
       assert.match(await candidates.getByRole("link").first().textContent(), /Fictional Demo Candidate.*Rank 1/s);
-      await page.getByText("Recommended for review", { exact: true }).waitFor();
-      await page.getByText(/100% compatibility/).click();
-      await page.getByText("Candidate details", { exact: true }).first().click();
+      assert.equal(await page.getByText("Candidate details", { exact: true }).count(), 0);
     }
-    if (name === "selected-job") {
-      const details = page.getByRole("region", { name: "Selected job details" });
-      await details.getByRole("heading", { name: sampleJob.title, exact: true }).waitFor();
-      await page.setViewportSize({ width: 390, height: 900 });
-      assert.equal(await details.isVisible(), false);
-      assert.equal(await page.getByRole("link", { name: sampleJob.title, exact: true }).getAttribute("href"), "/jobs/" + sampleJob.id);
+    if (name === "job-results-navigation") {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      assert.equal(await page.getByRole("region", { name: "Selected job details" }).count(), 0);
+      await page.getByRole("link", { name: sampleJob.title, exact: true }).click();
+      await page.getByRole("heading", { name: sampleJob.title, level: 1 }).waitFor();
+      await page.getByRole("link", { name: "Back to jobs", exact: true }).click();
+      await page.waitForURL((url) => url.pathname === "/jobs" && url.searchParams.get("q") === "Workshop");
     }
     if (name === "candidate-review") {
-      await page.setViewportSize({ width: 390, height: 900 });
       await page.getByRole("link", { name: "Back to candidates" }).waitFor();
-      assert.equal(await page.getByRole("list", { name: "Candidates" }).isVisible(), false);
+      assert.equal(await page.getByRole("list", { name: "Candidates" }).count(), 0);
+      await page.getByText("Recommended for review", { exact: true }).waitFor();
+      await page.getByText(/100% compatibility/).click();
+      await page.getByText("Candidate details", { exact: true }).click();
     }
     if (name === "applicant-experience") await page.locator("#experience summary").filter({ hasText: "Add experience" }).click();
     if (name === "applicant-resume") {
@@ -485,8 +485,12 @@ try {
       await checkLayout(page, `${name} at ${width}px`);
       if (name === "job-editor") {
         const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Save new draft" }) });
+        assert.equal(await form.getByLabel("Public listing logo").inputValue(), "Show on this listing");
         assert.equal(await form.locator("fieldset [name]:not([required])").count(), 0);
         assert.equal(await form.evaluate((element) => element.checkValidity()), false);
+      }
+      if (name === "published-job-edit") {
+        assert.equal(await page.getByLabel(/Public listing logo/).inputValue(), "Keep private");
       }
       if (["employer-overview", "admin", "admin-users"].includes(name)) {
         const columns = await page.locator(".role-grid").first()
@@ -744,9 +748,9 @@ try {
   pendingCandidate.shared_qualifications = { skills: ["Communication"], education: [], experience: [] };
   pendingCandidate.screening_correction = "My fictional résumé also mentions SQL reporting.";
   await filtered.getByText(/Rank 2.*Provisional/).waitFor({ timeout: 25_000 });
-  await employer.getByRole("heading", { name: "Résumé screening summary" }).waitFor();
   await filtered.getByRole("link", { name: /Unmatched Fixture/ }).click();
-  await employer.waitForURL((url) => url.searchParams.has("candidate"));
+  await employer.waitForURL((url) => url.pathname === jobCandidates + "/" + pendingCandidate.applicant_id);
+  await employer.getByRole("heading", { name: "Résumé screening summary" }).waitFor();
   await employer.getByText("Verify a missing résumé skill", { exact: true }).click();
   await employer.setViewportSize({ width: 320, height: 420 });
   await employer.getByLabel("Evidence and correction reason").focus();
@@ -755,9 +759,8 @@ try {
   await employer.setViewportSize({ width: 1440, height: 900 });
   await employer.screenshot({ path: join(screenshots, "screening-results-1440.png"), fullPage: true });
   console.log("PASS: Pending candidates refresh automatically, retain job-wide rank after filtering, and show provisional evidence");
-  const submittedCandidate = jobCandidates + "?q=" + encodeURIComponent(applicantRecord.profile.display_name)
-    + "&candidate=" + sampleJob.id + "_" + applicantRecord.user.id;
-  await open(employer, submittedCandidate, "Candidates for " + sampleJob.title);
+  const submittedCandidate = jobCandidates + "/" + applicantRecord.user.id + "?q=" + encodeURIComponent(applicantRecord.profile.display_name);
+  await open(employer, submittedCandidate, "Candidate review");
   await employer.getByRole("button", { name: "Decline", exact: true }).click();
   await employer.getByRole("dialog").getByRole("button", { name: "Decline", exact: true }).click();
   const hideCandidate = employer.getByRole("button", { name: "Hide declined candidate", exact: true });
@@ -783,6 +786,34 @@ try {
   assert.equal(await applicant.getByText(sampleJob.title, { exact: true }).count(), 0);
   assert.equal(mock.applications.some(({ job_id }) => job_id === sampleJob.id), false);
   console.log("PASS: Deleting a listing removes applications from applicant history");
+  const paginationJobs = Array.from({ length: 13 }, (_, index) => ({
+    ...sampleJob, id: randomUUID(), title: `Pagination fixture ${index + 1}`,
+  }));
+  mock.jobs.push(...paginationJobs);
+  const paginationJob = paginationJobs[0];
+  mock.applications.push(...Array.from({ length: 16 }, (_, index) => ({
+    ...pendingCandidate, job_id: paginationJob.id, applicant_id: randomUUID(), applicant_name: `Pagination candidate ${index + 1}`,
+    status: "submitted", screening_status: null, screening_correction: null, compatibility: null,
+  })));
+  await guest.setViewportSize({ width: 390, height: 420 });
+  await open(guest, "/jobs?q=Pagination+fixture", "Find jobs");
+  await guest.getByRole("navigation", { name: "Pagination" }).getByRole("link", { name: "Next" }).click();
+  await guest.waitForURL((url) => url.searchParams.get("page") === "2" && url.hash === "#open-positions");
+  await guest.getByRole("link", { name: /^Pagination fixture \d+$/ }).click();
+  await guest.getByRole("link", { name: "Back to jobs", exact: true }).click();
+  await guest.waitForURL((url) => url.searchParams.get("page") === "2" && url.searchParams.get("q") === "Pagination fixture");
+  await open(employer, "/employer/candidates", "Manage jobs");
+  assert.equal(new URL(employer.url()).pathname, "/employer/jobs");
+  const pagedCandidates = "/employer/jobs/" + paginationJob.id + "/candidates";
+  await employer.setViewportSize({ width: 390, height: 420 });
+  await open(employer, pagedCandidates + "?q=Pagination", "Candidates for " + paginationJob.title);
+  await employer.getByRole("navigation", { name: "Pagination" }).getByRole("link", { name: "Next" }).click();
+  await employer.waitForURL((url) => url.searchParams.get("page") === "2" && url.hash === "#candidate-results");
+  await employer.getByRole("list", { name: "Candidates" }).getByRole("link").click();
+  await employer.getByRole("heading", { name: "Candidate review", exact: true }).waitFor();
+  await employer.getByRole("link", { name: "Back to candidates", exact: true }).click();
+  await employer.waitForURL((url) => url.pathname === pagedCandidates && url.searchParams.get("page") === "2" && url.searchParams.get("q") === "Pagination");
+  console.log("PASS: Job and candidate detail navigation restores filtered pagination");
   console.log(`PASS: ${checks} viewport checks. Screenshots: ${screenshots}`);
 } catch (error) {
   console.error(logs.slice(-3500));

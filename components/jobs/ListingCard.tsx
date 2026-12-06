@@ -3,19 +3,17 @@ import { MapPin } from "lucide-react";
 import { listingDate, type Listing } from "@/lib/jobs/search";
 import { CompanyMark } from "./CompanyMark";
 
-export function ListingCard({ job, compact = false, selectionHref, selected, percentage, workspace = false }: {
-  job: Listing; compact?: boolean; selectionHref?: string; selected?: boolean; percentage?: number; workspace?: boolean;
+export function ListingCard({ job, compact = false, detailsHref, percentage, workspace = false }: {
+  job: Listing; compact?: boolean; detailsHref?: string; percentage?: number; workspace?: boolean;
 }) {
-  return <article className={"min-w-0 space-y-2 " + (workspace ? "role-card" : "rounded-lg border p-4 " +
-    (selected ? "border-hire-line bg-white lg:border-hire lg:bg-hire-pale" : "border-hire-line bg-white"))}>
+  return <article className={"min-w-0 space-y-2 " + (workspace ? "role-card" :
+    "rounded-lg border border-hire-line bg-white p-4") + (detailsHref ? " relative h-full hover:border-hire focus-within:border-hire" : "")}>
     <div className="flex items-start gap-3">
       <CompanyMark jobId={job.id} showLogo={job.show_company_logo} />
       <div className="min-w-0">
         <h3 className="text-base font-semibold">
-          <Link className={"text-hire-dark underline-offset-4 hover:underline " + (selectionHref ? "lg:hidden" : "")}
-            href={"/jobs/" + job.id}>{job.title}</Link>
-          {selectionHref && <Link className="hidden text-hire-dark underline-offset-4 hover:underline lg:inline"
-            aria-current={selected ? "true" : undefined} href={selectionHref} scroll={false}>{job.title}</Link>}
+          <Link className={"text-hire-dark underline-offset-4 hover:underline " + (detailsHref ? "after:absolute after:inset-0" : "")}
+            href={detailsHref ?? "/jobs/" + job.id}>{job.title}</Link>
         </h3>
         <p className="muted mt-1 text-sm">{job.company_name}</p>
       </div>
