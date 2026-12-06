@@ -80,12 +80,13 @@ export async function deleteJobListing(id: string, _: ProfileFormState, data: Fo
   await requireRole("employer");
   if (!z.uuid().safeParse(id).success || data.get("confirm") !== "on") return { error: "Confirm deletion to continue." };
   const client = await createClient();
-  const { error } = await client.rpc("delete_recruitment_listing", { target: id });
-  if (error) return { error: error.code === "23503" ? "This listing has applications. Close it to stop accepting new applications." : "The listing could not be deleted." };
+  const { error } = await client.rpc("delete_listing_with_applications", { target: id });
+  if (error) return { error: "The listing could not be deleted." };
   revalidateTag(featuredJobsTag);
   revalidatePath("/jobs");
   revalidatePath("/jobs/" + id);
   revalidatePath("/employer", "layout");
+  revalidatePath("/applicant", "layout");
   redirect("/employer/jobs");
 }
 

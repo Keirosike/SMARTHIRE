@@ -250,10 +250,12 @@ export function createAuthMock({ beforeRequest } = {}) {
         required_skills: body.skills.map((skill) => skill.toLowerCase()) });
       return respond(null);
     }
-    if (url.pathname === "/rest/v1/rpc/delete_recruitment_listing") {
+    if (url.pathname === "/rest/v1/rpc/delete_listing_with_applications") {
       const index = jobs.findIndex((row) => row.id === body.target && row.company_id === current.company?.id);
-      if (!recruiting(current) || index < 0) return fail("42501", 403);
-      if (applications.some((row) => row.job_id === body.target)) return fail("23503", 409);
+      if (!isEmployer || index < 0) return fail("42501", 403);
+      for (let index = applications.length - 1; index >= 0; index--) {
+        if (applications[index].job_id === body.target) applications.splice(index, 1);
+      }
       jobs.splice(index, 1);
       return respond(null);
     }

@@ -590,7 +590,7 @@ try {
   await editableCard.waitFor({ state: "hidden" });
   assert.equal(mock.jobs.some((job) => job.id === editableListing.id), false);
   const appliedCard = employer.getByRole("listitem").filter({ has: employer.getByRole("heading", { name: sampleJob.title }) });
-  assert.equal(await appliedCard.getByRole("button", { name: "Delete listing" }).count(), 0);
+  await appliedCard.getByRole("button", { name: "Delete listing" }).waitFor();
   await appliedCard.getByRole("button", { name: "Close listing", exact: true }).click();
   await employer.getByRole("dialog").getByRole("button", { name: "Close listing", exact: true }).click();
   await appliedCard.getByRole("button", { name: "Reopen listing", exact: true }).click();
@@ -769,6 +769,15 @@ try {
   await open(applicant, "/applicant/applications", "My applications");
   await applicant.getByText("Declined", { exact: true }).filter({ visible: true }).waitFor();
   console.log("PASS: Hiding a declined candidate preserves the applicant's history");
+  await open(employer, "/employer/jobs", "Manage jobs");
+  await appliedCard.getByRole("button", { name: "Delete listing" }).click();
+  await employer.getByRole("dialog", { name: "Delete listing?" }).getByText(/disappear from applicants’ histories/).waitFor();
+  await employer.getByRole("dialog", { name: "Delete listing?" }).getByRole("button", { name: "Delete listing" }).click();
+  await appliedCard.waitFor({ state: "hidden" });
+  await open(applicant, "/applicant/applications", "My applications");
+  assert.equal(await applicant.getByText(sampleJob.title, { exact: true }).count(), 0);
+  assert.equal(mock.applications.some(({ job_id }) => job_id === sampleJob.id), false);
+  console.log("PASS: Deleting a listing removes applications from applicant history");
   console.log(`PASS: ${checks} viewport checks. Screenshots: ${screenshots}`);
 } catch (error) {
   console.error(logs.slice(-3500));

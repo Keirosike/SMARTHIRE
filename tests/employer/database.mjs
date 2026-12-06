@@ -634,6 +634,18 @@ try {
   await as(2);
   await assert.rejects(run(reopen), { code: "22023" });
   console.log("PASS: Reopening preserves applications and respects deadline, ownership and admin closure");
+  await run("reset role");
+  await run(readFileSync("supabase/migrations/20261206000500_delete_listing_with_applications.sql", "utf8"));
+  const deleteWithApplications = `select public.delete_listing_with_applications('${versionedJobs[0]}')`;
+  await as(3);
+  await assert.rejects(run(deleteWithApplications), { code: "42501" });
+  await as(2);
+  await run(deleteWithApplications);
+  assert.deepEqual(await rows(`select id from public.jobs where id='${versionedJobs[0]}'`), []);
+  await as(8);
+  assert.deepEqual(await rows(`select job_id from public.job_applications where job_id='${versionedJobs[0]}'`), []);
+  assert.equal((await rows(`select count(*)::int as count from public.job_applications where job_id='${versionedJobs[1]}'`))[0].count, 1);
+  console.log("PASS: Listing deletion removes its applications and preserves the applicant's other records");
   console.log("PASS: Versioned application screening, exclusive claims, PDF-derived matching, consent separation, withdrawal and company isolation");
   console.log("PASS: Private request counters, account isolation, role restrictions, and quota expiry");
   console.log(`PASS: ${pairs.length}/${pairs.length} semantic labels, scoring, recommendations, privacy and immutable application evidence`);

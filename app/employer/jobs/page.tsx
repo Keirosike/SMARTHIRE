@@ -59,9 +59,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
               {ready && job.published_at && state === "closed" && job.employer_closed && <ConfirmedAction
                 action={reopenJob.bind(null, job.id)} label="Reopen listing"
                 description="Make this listing public and accept new applications again." success="Listing reopened." />}
-              {(state === "draft" || (ready && applicationCount === 0)) && <ConfirmedAction
+              <ConfirmedAction
                 action={deleteJobListing.bind(null, job.id)} label={state === "draft" ? "Delete draft" : "Delete listing"}
-                description={`Permanently delete “${job.title}”? This cannot be undone.`} success="Listing deleted." />}
+                description={`Permanently delete “${job.title}” and all its applications? The applications will disappear from applicants’ histories. This cannot be undone.`}
+                success="Listing deleted." />
             </div>
           </Panel></li>;
         })}</ul>}
