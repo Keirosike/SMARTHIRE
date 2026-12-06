@@ -249,8 +249,10 @@ try {
     [guest, "/login?status=google-error", "Sign in", "login-notice", []],
     [guest, "/signup", "Create an applicant account", "signup", [390, 1440]],
     [guest, "/signup", "Create an applicant account", "signup-invalid-password", []],
+    [guest, "/signup", "Create an applicant account", "signup-duplicate-email", []],
     [guest, "/employer-registration", "Employer registration", "employer-registration", []],
     [guest, "/employer-registration", "Employer registration", "employer-invalid-password", []],
+    [guest, "/employer-registration", "Employer registration", "employer-duplicate-email", []],
     [guest, "/employer-registration?mode=sign-in", "Sign in for Employer access", "employer-sign-in", []],
     [guest, "/forgot-password", "Reset your password", "forgot-password", []],
     [guest, "/auth/confirm?type=recovery&token_hash=fixture", "Continue to password reset", "recovery-confirm", []],
@@ -428,6 +430,18 @@ try {
       assert.equal(await page.locator("#password").inputValue(), "");
       assert.equal(await page.locator("#confirmPassword").inputValue(), "");
     }
+    if (name === "signup-duplicate-email" || name === "employer-duplicate-email") {
+      const email = emailFor(name === "signup-duplicate-email" ? "employer" : "admin");
+      await page.locator("#displayName").fill("Sample Person");
+      await page.locator("#email").fill(email);
+      await page.locator("#password").fill("Example-Password1!");
+      await page.locator("#confirmPassword").fill("Example-Password1!");
+      await page.locator("form.auth-form button[type=submit]").click();
+      await page.getByText("This email is already registered. Sign in or reset your password.", { exact: true }).waitFor();
+      assert.equal(new URL(page.url()).pathname, path);
+      assert.equal(await page.locator("#email").inputValue(), email);
+      assert.equal(await page.locator("#email").getAttribute("aria-invalid"), "true");
+    }
     if (name === "ranked-candidates") {
       const candidates = page.getByRole("list", { name: "Candidates" });
       assert.match(await candidates.getByRole("link").first().textContent(), /Fictional Demo Candidate.*Rank 1/s);
@@ -552,6 +566,8 @@ try {
       checks++;
     }
     const shortControls = { login: ["#password", "Sign in"], signup: ["#confirmPassword", "Create applicant account"],
+      "signup-duplicate-email": ["#email", "Create applicant account"],
+      "employer-duplicate-email": ["#email", "Create account"],
       jobs: ['[name="location"]', "Find jobs"], "applicant-personal": ['[name="headline"]', "Save personal information"],
       "onboarding-personal": ['[name="headline"]', "Save personal information"],
       "job-editor": ['[name="experience_requirements"]', "Save new draft"],

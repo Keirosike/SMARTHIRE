@@ -569,7 +569,10 @@ export function createAuthMock({ beforeRequest } = {}) {
 
     switch (url.pathname) {
       case "/auth/v1/signup": {
-        if (accounts.has(body.email)) return fail("user_already_exists", 422);
+        const existing = accounts.get(body.email);
+        if (existing?.user.email_confirmed_at) return respond({ id: randomUUID(), email: body.email,
+          role: "authenticated", aud: "authenticated", app_metadata: {}, user_metadata: {}, identities: [] });
+        if (existing) return fail("user_already_exists", 422);
         assert.deepEqual(Object.keys(body.data), ["display_name"]);
         const record = account(body.email.split("@")[0], "applicant", "active", false);
         record.user.user_metadata = body.data;

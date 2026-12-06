@@ -37,7 +37,11 @@ async function registerAccount(employer: boolean, formData: FormData): Promise<A
     },
   });
   if (error?.code === "weak_password") return { fields: { password: ["Choose a stronger password."] } };
-  if (error && error.status !== 429 && error.code !== "user_already_exists" && error.code !== "email_exists") {
+  if (error?.code === "user_already_exists" || error?.code === "email_exists" || (!error && data.user?.identities?.length === 0)) {
+    return { fields: { email: ["This email is already registered. Sign in or reset your password."] } };
+  }
+  if (error?.status === 429) return { error: "Too many sign-up attempts. Wait before trying again." };
+  if (error || !data.user) {
     return { error: "Registration is temporarily unavailable. Please try again later." };
   }
   if (data.session) {

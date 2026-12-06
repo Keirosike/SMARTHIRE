@@ -123,7 +123,8 @@ try {
   await open("/signup");
   await fillRegistration();
   await button("Create applicant account");
-  await at("/verify-email");
+  await text("This email is already registered. Sign in or reset your password.");
+  await at("/signup");
 
   await logIn("applicant");
   await text("Confirm your email before signing in.");
