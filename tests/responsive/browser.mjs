@@ -46,7 +46,8 @@ const worker = spawn(process.execPath, [require.resolve("next/dist/bin/next"), "
     AUTH_RECOVERY_SECRET: "mock-only-recovery-secret-32-characters",
     GEMINI_API_KEY: "gemini_fixture_key",
     GEMINI_MODEL: "gemini-fixture",
-    SMARTHIRE_FICTIONAL_SCREENING: "1",
+    SMARTHIRE_FICTIONAL_SCREENING: "0",
+    SMARTHIRE_RESUME_SCREENING: "1",
     NODE_OPTIONS: [process.env.NODE_OPTIONS, "--import=" + new URL("../auth/mock-gemini.mjs", import.meta.url)].filter(Boolean).join(" "),
     NEXT_TELEMETRY_DISABLED: "1",
     APP_ORIGIN: base,
@@ -563,8 +564,19 @@ try {
   }
   await open(applicant, "/jobs/" + sampleJob.id, sampleJob.title);
   await applicant.getByText("0% compatibility", { exact: true }).waitFor();
+  const screeningConsent = applicant.getByRole("checkbox", { name: /I agree to send my résumé to Google Gemini/ });
+  assert.equal(await screeningConsent.isChecked(), false);
+  for (const width of widths) {
+    await applicant.setViewportSize({ width, height: 360 });
+    await screeningConsent.focus();
+    await screeningConsent.scrollIntoViewIfNeeded();
+    assert.equal(await screeningConsent.evaluate((input) => input === document.activeElement), true);
+    await checkLayout(applicant, `screening consent at ${width}px in shortened viewport`);
+    checks++;
+  }
+  await applicant.setViewportSize({ width: 390, height: 850 });
   await applicant.getByRole("checkbox", { name: /Share this PDF/ }).check();
-  await applicant.getByRole("checkbox", { name: /I agree to send it to Google Gemini/ }).check();
+  await screeningConsent.check();
   await applicant.getByRole("checkbox", { name: /score and rank/ }).check();
   pendingScreeningWrite = new Promise((resolve) => { releaseScreening = resolve; });
   await applicant.getByRole("button", { name: "Apply now" }).click();
@@ -597,7 +609,7 @@ try {
   const quotaApplicant = await newPage(quotaRecord);
   await open(quotaApplicant, "/jobs/" + sampleJob.id, sampleJob.title);
   await quotaApplicant.getByRole("checkbox", { name: /Share this PDF/ }).check();
-  await quotaApplicant.getByRole("checkbox", { name: /I agree to send it to Google Gemini/ }).check();
+  await quotaApplicant.getByRole("checkbox", { name: /I agree to send my résumé to Google Gemini/ }).check();
   await quotaApplicant.getByRole("checkbox", { name: /score and rank/ }).check();
   await quotaApplicant.getByRole("button", { name: "Apply now" }).click();
   await quotaApplicant.getByRole("link", { name: "View application status" }).waitFor();

@@ -12,6 +12,7 @@ import { jobPostingData } from "@/lib/seo";
 import { JobAction } from "@/components/jobs/JobAction";
 import { applyForJob } from "@/app/jobs/actions";
 import { resumeBucket, resumeFilename } from "@/lib/applicant/resume-storage";
+import { resumeScreeningMode } from "@/lib/jobs/screening-config";
 
 async function getApplicationState(jobId: string, userId: string) {
   const client = await createClient();
@@ -38,6 +39,7 @@ export async function JobDetails({ id, preview }: { id: string; preview?: { scor
     applicant ? getApplicationState(id, account.user.id) : null,
   ]);
   const { applied, hasResume, applicationError } = application ?? {};
+  const screening = resumeScreeningMode();
   const structured = preview ? null : jobPostingData(job, "/jobs/" + id);
 
   return (
@@ -72,9 +74,9 @@ export async function JobDetails({ id, preview }: { id: string; preview?: { scor
             <input type="checkbox" name="consent" required className="mt-1 shrink-0" />
             <span>Share this PDF, my display name, and my email with {job.company_name}. This application keeps the submitted PDF if I replace my profile resume.</span>
           </label>
-          {process.env.SMARTHIRE_FICTIONAL_SCREENING === "1" && <><label className="flex min-h-11 items-start gap-2">
+          {screening !== "disabled" && <><label className="flex min-h-11 items-start gap-2">
             <input type="checkbox" name="screen_resume" className="mt-1 shrink-0" />
-            <span>This PDF contains only fictional information. I agree to send it to Google Gemini and share extracted qualifications with {job.company_name} (optional).</span>
+            <span>{screening === "fictional" && "This PDF contains only fictional information. "}I agree to send my résumé to Google Gemini for screening and share the extracted qualifications with {job.company_name} (optional).</span>
           </label>
           <label className="flex min-h-11 items-start gap-2">
             <input type="checkbox" name="rank_resume" className="mt-1 shrink-0" />

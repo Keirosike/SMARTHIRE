@@ -5,6 +5,7 @@ import { z } from "zod";
 import { readOwnedResume, resumeWriter, resumeServiceClient, submittedResumePath } from "@/lib/applicant/resume-storage";
 import { isValidResume, resumeMaxBytes, resumeMimeType } from "@/lib/applicant/resume-validation";
 import { recruitmentInstructions, recruitmentSchema, validateRecruitmentExtraction } from "@/lib/applicant/resume-analysis";
+import { resumeScreeningMode } from "@/lib/jobs/screening-config";
 
 const responseSchema = z.object({ candidates: z.array(z.object({
   finishReason: z.literal("STOP"),
@@ -71,7 +72,7 @@ async function extractResume(bytes: Uint8Array): Promise<Result> {
 const claimSchema = z.object({ applicant: z.uuid(), version: z.string().regex(/^[a-f0-9]{64}$/), cached: z.unknown() });
 
 export async function screenQueuedResume(applicant?: string, job?: string) {
-  if (process.env.SMARTHIRE_FICTIONAL_SCREENING !== "1") return false;
+  if (resumeScreeningMode() === "disabled") return false;
   const service = resumeServiceClient();
   if (!service) throw new Error("Screening service unavailable");
   const token = randomUUID();

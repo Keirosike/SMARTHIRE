@@ -12,6 +12,7 @@ import type { ProfileFormState } from "@/lib/applicant/profile";
 import { employmentTypes, workArrangements } from "@/lib/jobs/metadata";
 import { featuredJobsTag } from "@/lib/jobs/featured";
 import { screenQueuedResume, snapshotResume } from "@/lib/jobs/resume-screening";
+import { resumeScreeningMode } from "@/lib/jobs/screening-config";
 
 const listing = z.object({
   responsibilities: z.string().trim().max(4000).optional(),
@@ -73,7 +74,7 @@ export async function applyForJob(id: string, employer: string, _: ProfileFormSt
   if (lookupError) return { error: "Application eligibility could not be checked. Try again." };
   const version = await snapshotResume(client, user.id).catch(() => null);
   if (!version) return { error: "Your resume could not be saved with this application. Check that your profile has a readable PDF and try again." };
-  const screen = process.env.SMARTHIRE_FICTIONAL_SCREENING === "1" && data.get("screen_resume") === "on";
+  const screen = resumeScreeningMode() !== "disabled" && data.get("screen_resume") === "on";
   const { error } = await client.rpc("submit_resume_application", {
     target: id, employer, version, share_resume: true, screen, rank: screen && data.get("rank_resume") === "on",
   });

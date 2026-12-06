@@ -31,7 +31,7 @@ try {
       select coalesce(current_setting('storage.operation',true) = any(operations),false)
     $$;
     create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
-    create table storage.objects (bucket_id text, name text);
+    create table storage.objects (bucket_id text, name text, version text);
     alter table storage.objects enable row level security;
     grant select, insert, update, delete on storage.objects to anon, authenticated;
     create policy unrelated_storage_policy on storage.objects for all to public using (true) with check (true);
@@ -452,6 +452,10 @@ try {
   await run("delete from public.applicant_education; delete from public.applicant_experience;");
   await assert.rejects(run(`select public.submit_scored_application('${versionedJobs[0]}','${companyOne}',true,true)`), { code: "42501" });
   const submitVersion = (job, screen, rank) => run(`select public.submit_resume_application('${job}','${companyOne}','${version}',true,${screen},${rank})`);
+  await assert.rejects(submitVersion(versionedJobs[0], true, true), { code: "42702" });
+  await run("reset role");
+  await run(readFileSync("supabase/migrations/20261206000100_fix_application_resume_version.sql", "utf8"));
+  await as(8);
   await submitVersion(versionedJobs[0], true, true);
   await submitVersion(versionedJobs[1], true, false);
   await submitVersion(versionedJobs[2], false, true);

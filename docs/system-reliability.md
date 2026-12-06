@@ -22,7 +22,7 @@ select cron.schedule('smarthire-screening', '* * * * *', $cron$
 $cron$);
 ```
 
-The worker sends documents to Gemini only with SMARTHIRE_FICTIONAL_SCREENING=1 in an isolated fictional-only environment. Validate schedule delivery on Preview with all browser contexts closed. Supabase Cron avoids depending on Vercel Hobby sub-daily Cron scheduling. Hosting entitlement, delivery, protection and backlog capacity still require verification. [Supabase Cron](https://supabase.com/docs/guides/cron) · [Vercel limits](https://vercel.com/docs/limits)
+The worker sends consented résumés to Gemini when `SMARTHIRE_RESUME_SCREENING=1`. Use `SMARTHIRE_FICTIONAL_SCREENING=1` only in an isolated fictional-only environment. Validate schedule delivery on Preview with all browser contexts closed. Supabase Cron avoids depending on Vercel Hobby sub-daily Cron scheduling. Hosting entitlement, delivery, protection and backlog capacity still require verification. [Supabase Cron](https://supabase.com/docs/guides/cron) · [Vercel limits](https://vercel.com/docs/limits)
 
 ## Corrections and retention
 
