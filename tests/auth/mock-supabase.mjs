@@ -319,6 +319,16 @@ export function createAuthMock({ beforeRequest } = {}) {
       const authorized = url.pathname.endsWith("/admin_close_recruitment_job") ? canReview : isEmployer && job?.company_id === current.company?.id;
       if (!authorized || !job || !job.published_at || job.closed_at) return fail("42501", 403);
       job.closed_at = new Date().toISOString();
+      job.employer_closed = url.pathname.endsWith("/close_job");
+      return respond(null);
+    }
+    if (url.pathname === "/rest/v1/rpc/reopen_job") {
+      const job = jobs.find(({ id }) => id === body.target);
+      if (!recruiting(current) || job?.company_id !== current.company?.id || !job.published_at || !job.closed_at || !job.employer_closed || expired(job)) {
+        return fail("22023");
+      }
+      job.closed_at = null;
+      job.employer_closed = false;
       return respond(null);
     }
     if (url.pathname === "/rest/v1/jobs") {

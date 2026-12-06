@@ -613,6 +613,27 @@ try {
     [{ status: "declined", hidden: true }]);
   console.log("PASS: Hiding a declined candidate preserves applicant history and keeps status stable");
   console.log("PASS: Company owners can edit listings and delete empty listings while applications remain protected");
+  await run("reset role");
+  await run(readFileSync("supabase/migrations/20261206000400_reopen_employer_listing.sql", "utf8"));
+  const reopen = `select public.reopen_job('${versionedJobs[0]}')`;
+  await as(2);
+  await run(`select public.close_job('${versionedJobs[0]}')`);
+  await as(3);
+  await assert.rejects(run(reopen), { code: "22023" });
+  await run(`reset role; update public.jobs set application_deadline = current_date - 2 where id='${versionedJobs[0]}'`);
+  await as(2);
+  await assert.rejects(run(reopen), { code: "22023" });
+  await run(`reset role; update public.jobs set application_deadline = null where id='${versionedJobs[0]}'`);
+  await as(2);
+  await run(reopen);
+  assert.deepEqual(await rows(`select closed_at, employer_closed from public.jobs where id='${versionedJobs[0]}'`),
+    [{ closed_at: null, employer_closed: false }]);
+  assert.equal((await rows(`select status from public.job_applications where job_id='${versionedJobs[0]}'`))[0].status, "declined");
+  await as(1, "aal2");
+  await run(`select public.admin_close_recruitment_job('${versionedJobs[0]}')`);
+  await as(2);
+  await assert.rejects(run(reopen), { code: "22023" });
+  console.log("PASS: Reopening preserves applications and respects deadline, ownership and admin closure");
   console.log("PASS: Versioned application screening, exclusive claims, PDF-derived matching, consent separation, withdrawal and company isolation");
   console.log("PASS: Private request counters, account isolation, role restrictions, and quota expiry");
   console.log(`PASS: ${pairs.length}/${pairs.length} semantic labels, scoring, recommendations, privacy and immutable application evidence`);

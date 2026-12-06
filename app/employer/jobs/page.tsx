@@ -4,11 +4,11 @@ import { listingDate, pageParam, patternParam, textParam, type SearchParams } fr
 import { PageHeading, Panel, Pagination, ResultState } from "@/components/shared/Workspace";
 import { WorkspaceFilters } from "@/components/shared/WorkspaceFilters";
 import { ConfirmedAction } from "@/components/shared/ConfirmedAction";
-import { publishDraft, closeJob, deleteJobListing } from "@/app/jobs/actions";
+import { publishDraft, closeJob, deleteJobListing, reopenJob } from "@/app/jobs/actions";
 import { JobAction } from "@/components/jobs/JobAction";
 
 type ListingSummary = Pick<RecruitmentListing, "id" | "title" | "location" | "published_at" | "closed_at" | "application_deadline">
-  & { job_applications: { count: number }[] };
+  & { employer_closed: boolean; job_applications: { count: number }[] };
 
 export default async function Page({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const params = await searchParams;
@@ -18,7 +18,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
   const { client, company, owner, ready, error } = await employerWorkspace();
   let result = null;
   if (company && owner && !error) {
-    let query = client.from("jobs").select("id,title,location,published_at,closed_at,application_deadline,job_applications(count)").eq("company_id", company.id);
+    let query = client.from("jobs").select("id,title,location,published_at,closed_at,employer_closed,application_deadline,job_applications(count)").eq("company_id", company.id);
     if (q) query = query.or(["title", "location"].map((field) => field + ".ilike." + patternParam(q)).join(","));
     if (status === "draft") query = query.is("published_at", null).is("closed_at", null);
     if (status === "closed") query = query.not("closed_at", "is", null);
@@ -56,6 +56,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
               {state === "published" && ready && <Link className="button outline" href={"/jobs/" + job.id}>View published job</Link>}
               {job.published_at && !job.closed_at && <ConfirmedAction action={closeJob.bind(null, job.id)} label="Close listing"
                 description="The listing will stop accepting new applications. Existing applications remain available." success="Listing closed." />}
+              {ready && job.published_at && state === "closed" && job.employer_closed && <ConfirmedAction
+                action={reopenJob.bind(null, job.id)} label="Reopen listing"
+                description="Make this listing public and accept new applications again." success="Listing reopened." />}
               {(state === "draft" || (ready && applicationCount === 0)) && <ConfirmedAction
                 action={deleteJobListing.bind(null, job.id)} label={state === "draft" ? "Delete draft" : "Delete listing"}
                 description={`Permanently delete “${job.title}”? This cannot be undone.`} success="Listing deleted." />}

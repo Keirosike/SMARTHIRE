@@ -591,6 +591,20 @@ try {
   assert.equal(mock.jobs.some((job) => job.id === editableListing.id), false);
   const appliedCard = employer.getByRole("listitem").filter({ has: employer.getByRole("heading", { name: sampleJob.title }) });
   assert.equal(await appliedCard.getByRole("button", { name: "Delete listing" }).count(), 0);
+  await appliedCard.getByRole("button", { name: "Close listing", exact: true }).click();
+  await employer.getByRole("dialog").getByRole("button", { name: "Close listing", exact: true }).click();
+  await appliedCard.getByRole("button", { name: "Reopen listing", exact: true }).click();
+  const reopenDialog = employer.getByRole("dialog", { name: "Reopen listing?" });
+  await reopenDialog.waitFor();
+  for (const width of widths) {
+    await employer.setViewportSize({ width, height: 360 });
+    await checkLayout(employer, `reopen listing confirmation at ${width}px`);
+    checks++;
+  }
+  await reopenDialog.getByRole("button", { name: "Reopen listing", exact: true }).click();
+  await appliedCard.getByRole("link", { name: "View published job" }).waitFor();
+  assert.equal(mock.jobs.find(({ id }) => id === sampleJob.id).closed_at, null);
+  assert.equal(mock.applications.filter(({ job_id }) => job_id === sampleJob.id).length, 2);
   await employer.setViewportSize({ width: 1440, height: 850 });
   await open(applicant, "/jobs/" + sampleJob.id, sampleJob.title);
   await applicant.getByText("0% compatibility", { exact: true }).waitFor();

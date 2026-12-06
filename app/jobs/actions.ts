@@ -134,6 +134,19 @@ export async function closeJob(id: string): Promise<ProfileFormState> {
   return { saved: true };
 }
 
+export async function reopenJob(id: string, _: ProfileFormState, data: FormData): Promise<ProfileFormState> {
+  await requireRole("employer");
+  if (!z.uuid().safeParse(id).success || data.get("confirm") !== "on") return { error: "Confirm reopening to continue." };
+  const client = await createClient();
+  const { error } = await client.rpc("reopen_job", { target: id });
+  if (error) return { error: error.code === "22023" ? "The listing could not be reopened. Check the application deadline and company profile." : "The listing could not be reopened." };
+  revalidateTag(featuredJobsTag);
+  revalidatePath("/jobs");
+  revalidatePath("/jobs/" + id);
+  revalidatePath("/employer", "layout");
+  return { saved: true };
+}
+
 export async function reportScreeningCorrection(id: string, _: ProfileFormState, data: FormData): Promise<ProfileFormState> {
   await requireRole("applicant");
   const correction = z.string().trim().min(1).max(1000).safeParse(data.get("correction"));
