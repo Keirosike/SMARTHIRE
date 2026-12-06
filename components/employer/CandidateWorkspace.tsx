@@ -12,6 +12,8 @@ import { applicationStatuses, employerWorkspace } from "@/lib/employer/recruitme
 import { listingDate, pageParam, patternParam, textParam, type SearchParams } from "@/lib/jobs/search";
 import { screeningInProgress, screeningLabel } from "@/lib/jobs/screening-status";
 import { ScreeningRefresh } from "@/components/jobs/ScreeningRefresh";
+import { hiringHistory, type HiringEvent } from "@/lib/jobs/hiring";
+import { HiringActions } from "@/components/employer/HiringActions";
 
 const candidateRanks = z.array(z.object({ applicant_id: z.uuid(), rank: z.number().int().positive() }));
 
@@ -96,11 +98,13 @@ export async function CandidateWorkspace({ jobId, shortlist = false, params, rev
   if (review) {
     const candidate = rows[0];
     if (!candidate && !applicationsError) redirect(pageHref(page));
+    const history = candidate ? await client.rpc("application_hiring_history", { target: candidate.job_id, candidate: candidate.applicant_id }) : null;
+    const events = history && !history.error ? hiringHistory.safeParse(history.data).data : undefined;
     return <>
       {activeScreenings.length > 0 && <ScreeningRefresh retryAt={retryAt} />}
       <PageHeading title="Candidate review"
         actions={<Link className="button outline" href={pageHref(page)}>Back to candidates</Link>} />
-      {candidate ? <Candidate row={candidate} rank={rankByApplicant.get(candidate.applicant_id)} />
+      {candidate ? <Candidate row={candidate} rank={rankByApplicant.get(candidate.applicant_id)} events={events} />
         : <ResultState error>The application could not be loaded.</ResultState>}
     </>;
   }
@@ -149,7 +153,7 @@ export async function CandidateWorkspace({ jobId, shortlist = false, params, rev
   </>;
 }
 
-function Candidate({ row, rank }: { row: Application; rank?: number }) {
+function Candidate({ row, rank, events }: { row: Application; rank?: number; events?: HiringEvent[] }) {
   const qualifications = row.shared_qualifications;
   const matched = row.compatibility?.breakdown.filter((item) => item.credit > 0) ?? [];
   const missing = row.compatibility?.breakdown.filter((item) => item.category === "missing") ?? [];
@@ -208,7 +212,8 @@ function Candidate({ row, rank }: { row: Application; rank?: number }) {
       <a className="button outline" href={resume + "?download=1"}>Download PDF</a>
     </div>}
     <div className="flex flex-wrap items-start gap-2">
-      {applicationStatuses.filter(([value]) => value !== row.status).map(([value]) => (
+      {!events?.length && ["submitted", "shortlisted", "declined"].includes(row.status) &&
+        (["submitted", "shortlisted", "declined"] as const).filter((value) => value !== row.status).map((value) => (
         <ConfirmedAction key={value} action={reviewApplication.bind(null, row.job_id, row.applicant_id, value)}
           label={value === "shortlisted" ? "Shortlist" : value === "declined" ? "Decline" : "Return to submitted"}
           description={"Change " + row.applicant_name + "’s application status?"} success="Application status updated." />
@@ -217,5 +222,8 @@ function Candidate({ row, rank }: { row: Application; rank?: number }) {
         label="Hide declined candidate" description="Hide this candidate from employer lists. The applicant keeps their application history."
         success="Candidate hidden." />}
     </div>
+    {events && (events.length > 0 || row.status === "shortlisted") &&
+      <HiringActions job={row.job_id} applicant={row.applicant_id} status={row.status} events={events} />}
+    {!events && <p role="alert">Hiring activity could not be loaded.</p>}
   </Panel>;
 }

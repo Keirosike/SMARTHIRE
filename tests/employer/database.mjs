@@ -743,6 +743,51 @@ try {
   assert.deepEqual(await rows(`select * from public.employer_candidate_ranks('${newScoringJob}',array['${id(8)}'::uuid])`),
     [{ applicant_id: id(8), rank: 1 }]);
   console.log(`PASS: ${pairs.length} semantic regressions plus compound requirements, deduplication, degree aliases, projects, evidence, weights and source parity`);
+  await run("reset role");
+  await run(readFileSync("supabase/migrations/20261206000800_interview_and_hiring.sql", "utf8"));
+  const transition = (stage, expected = null, date = null, details = null, notes = null) => db.query(
+    "select public.advance_application_hiring($1,$2,$3,$4,$5,$6,$7)",
+    [newScoringJob, id(8), stage, date, details, notes, expected]);
+  const history = async () => (await db.query("select public.application_hiring_history($1,$2) as events",
+    [newScoringJob, id(8)])).rows[0].events;
+  const futureInterview = "2099-01-01T06:00:00Z";
+  await as(2);
+  await assert.rejects(transition("hired"), { code: "22023" });
+  await run(`update job_applications set status='shortlisted' where job_id='${newScoringJob}'`);
+  await transition("interview_invited", null, futureInterview, "Office interview");
+  const firstInvite = (await history())[0].id;
+  await as(3);
+  await assert.rejects(history(), { code: "42501" });
+  await assert.rejects(transition("declined", firstInvite), { code: "42501" });
+  await as(8);
+  await assert.rejects(transition("hired", firstInvite), { code: "22023" });
+  await transition("interview_reschedule", firstInvite, null, "Available next week");
+  const requestEvent = (await history())[0].id;
+  await as(2);
+  await transition("interview_invited", requestEvent, futureInterview, "Updated office interview");
+  const updatedInvite = (await history())[0].id;
+  await as(8);
+  await assert.rejects(transition("interview_confirmed", firstInvite), { code: "22023" });
+  await transition("interview_confirmed", updatedInvite);
+  const confirmed = (await history())[0].id;
+  await as(2);
+  await assert.rejects(transition("interview_completed", confirmed, null, null, "Private notes"), { code: "22023" });
+  await run(`reset role; update smarthire_private.hiring_events set interview_at=now()-interval '1 hour' where id=${updatedInvite}`);
+  await as(2);
+  await transition("interview_completed", confirmed, null, null, "Private notes");
+  assert.equal((await history())[0].private_notes, "Private notes");
+  await transition("offer_sent", (await history())[0].id, null, "Written offer");
+  const offer = (await history())[0].id;
+  await assert.rejects(transition("hired", offer), { code: "22023" });
+  await as(8);
+  assert.equal((await history()).some((event) => "private_notes" in event), false);
+  await transition("offer_accepted", offer);
+  const accepted = (await history())[0].id;
+  await as(2);
+  assert.deepEqual(await rows(`update job_applications set status='declined' where job_id='${newScoringJob}' returning status`), []);
+  await transition("hired", accepted);
+  assert.equal((await history())[0].stage, "hired");
+  console.log("PASS: Hiring workflow, stale responses, company scope, private notes and applicant acceptance before hiring");
   console.log("PASS: Versioned application screening, exclusive claims, PDF-derived matching, consent separation, withdrawal and company isolation");
   console.log("PASS: Private request counters, account isolation, role restrictions, and quota expiry");
   console.log(`PASS: ${pairs.length}/${pairs.length} semantic labels, scoring, recommendations, privacy and immutable application evidence`);

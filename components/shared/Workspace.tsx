@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { applicationStatuses } from "@/lib/jobs/hiring";
 
 export const controlClass = "min-h-11 w-full min-w-0 rounded-md border border-slate-400 bg-white px-3 py-2 text-base text-hire-ink placeholder:text-hire-muted";
 
@@ -31,10 +32,10 @@ export function ResultState({ children, error = false }: { children: ReactNode; 
 }
 
 export function ApplicationStatus({ status }: { status: string }) {
-  const labels: Record<string, string> = { submitted: "Submitted", shortlisted: "Shortlisted", declined: "Declined" };
+  const label = applicationStatuses.find(([value]) => value === status)?.[1];
   return <span className={"inline-block rounded-md px-2 py-1 text-xs font-semibold " + (
-    status === "shortlisted" ? "bg-emerald-100 text-emerald-900" : status === "declined" ? "bg-slate-100 text-slate-800" : "bg-blue-100 text-blue-900"
-  )}>{labels[status] ?? status}</span>;
+    status === "shortlisted" || status === "hired" ? "bg-emerald-100 text-emerald-900" : status === "declined" ? "bg-slate-100 text-slate-800" : "bg-blue-100 text-blue-900"
+  )}>{label ?? status}</span>;
 }
 
 export function Pagination({ page, hasNext, href }: { page: number; hasNext: boolean; href: (page: number) => string }) {

@@ -4,7 +4,7 @@ import { requireRole } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { getEmployerCompany } from "./server";
 
-export const applicationStatuses = [["submitted", "Submitted"], ["shortlisted", "Shortlisted"], ["declined", "Declined"]] as const;
+export { applicationStatuses } from "@/lib/jobs/hiring";
 export const recruitmentListingFields = "id,title,location,description,company_name,required_skills,published_at,closed_at,employment_type,work_arrangement,salary_label,show_company_logo,responsibilities,required_qualifications,preferred_qualifications,education_requirements,experience_requirements,application_deadline";
 export const listingFilters = [["published", "Published"], ["draft", "Draft"], ["closed", "Closed"], ["expired", "Expired"]] as const;
 export const todayInManila = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());

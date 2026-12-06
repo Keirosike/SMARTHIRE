@@ -292,6 +292,7 @@ try {
     [employer, "/employer/jobs/" + sampleJob.id + "/candidates/" + mock.applications[0].applicant_id,
       "Candidate review", "candidate-review", [390, 1440]],
     [employer, "/employer/shortlisted", "Shortlisted candidates", "shortlist", [390, 1440]],
+    [employer, "/employer/hiring-records", "Hiring records", "hiring-records-empty", []],
     [employer, "/employer/settings", "Account settings", "employer-settings", []],
     [admin, "/admin", "Admin Dashboard", "admin", [360, 1440]],
     [admin, "/admin/users", "User Management", "admin-users", [390, 1440]],
@@ -600,6 +601,69 @@ try {
     }
     console.log(`PASS: ${name} at all ${widths.length} widths`);
   }
+  const hiringJob = { ...sampleJob, id: randomUUID(), title: "Hiring workflow fixture" };
+  mock.jobs.push(hiringJob);
+  const hiringApplication = { ...mock.applications[0], job_id: hiringJob.id, applicant_id: applicantRecord.user.id,
+    applicant_name: "Sample Applicant", job_title: hiringJob.title, status: "shortlisted" };
+  mock.applications.push(hiringApplication);
+  const employerHiringPath = `/employer/jobs/${hiringJob.id}/candidates/${applicantRecord.user.id}`;
+  const applicantHiringPath = `/applicant/applications/${hiringJob.id}`;
+  await open(employer, employerHiringPath, "Candidate review");
+  const interviewControl = employer.getByLabel(/Interview date and time/);
+  await interviewControl.fill("2099-01-01T14:00");
+  await employer.getByLabel(/Meeting link or office address/).fill("Office reception");
+  for (const width of widths) {
+    await employer.setViewportSize({ width, height: 420 });
+    await interviewControl.focus();
+    assert.equal(await interviewControl.evaluate((input) => input === document.activeElement), true);
+    await checkLayout(employer, `interview scheduling at ${width}px`);
+    checks++;
+  }
+  await employer.getByRole("button", { name: "Invite to interview", exact: true }).click();
+  await employer.getByText("Interview invited", { exact: true }).first().waitFor();
+  await open(applicant, "/applicant/applications?q=Hiring", "My applications");
+  await applicant.getByRole("link", { name: "View application", exact: true }).filter({ visible: true }).click();
+  await applicant.waitForURL((url) => url.pathname === applicantHiringPath);
+  await applicant.getByText("Office reception", { exact: true }).waitFor();
+  await applicant.getByRole("button", { name: "Accept interview", exact: true }).click();
+  await applicant.getByRole("dialog").getByRole("button", { name: "Accept interview", exact: true }).click();
+  await applicant.getByText("Interview confirmed", { exact: true }).first().waitFor();
+  hiringApplication.hiring_events.find((event) => event.interview_at).interview_at = "2020-01-01T06:00:00Z";
+  await open(employer, employerHiringPath, "Candidate review");
+  await employer.getByLabel(/Private interview notes/).fill("Private fixture notes");
+  await employer.getByRole("button", { name: "Mark interview complete", exact: true }).click();
+  await employer.getByRole("button", { name: "Invite to another round", exact: true }).waitFor();
+  await employer.getByLabel("Offer details").fill("Written offer details");
+  await employer.getByRole("button", { name: "Send offer", exact: true }).click();
+  await employer.getByText("Offer received", { exact: true }).first().waitFor();
+  await open(applicant, applicantHiringPath, hiringJob.title);
+  await applicant.getByText("Written offer details", { exact: true }).waitFor();
+  assert.equal(await applicant.getByText(/Private fixture notes/).count(), 0);
+  for (const width of widths) {
+    await applicant.setViewportSize({ width, height: 420 });
+    await checkLayout(applicant, `applicant offer at ${width}px`);
+    checks++;
+  }
+  await applicant.getByRole("button", { name: "Accept offer", exact: true }).click();
+  await applicant.getByRole("dialog").getByRole("button", { name: "Accept offer", exact: true }).click();
+  await applicant.getByText("Offer accepted", { exact: true }).first().waitFor();
+  await open(employer, employerHiringPath, "Candidate review");
+  await employer.getByRole("button", { name: "Confirm hire", exact: true }).click();
+  await employer.getByRole("dialog").getByRole("button", { name: "Confirm hire", exact: true }).click();
+  await employer.getByText("Hired", { exact: true }).first().waitFor();
+  await open(employer, "/employer/hiring-records", "Hiring records");
+  await employer.getByRole("table", { name: "Hiring records table" }).getByText("Hired", { exact: true }).waitFor();
+  for (const width of widths) {
+    await employer.setViewportSize({ width, height: 420 });
+    await checkLayout(employer, `hiring records at ${width}px`);
+    checks++;
+  }
+  await open(applicant, applicantHiringPath, hiringJob.title);
+  await applicant.getByText("Hired", { exact: true }).first().waitFor();
+  mock.applications.splice(mock.applications.indexOf(hiringApplication), 1);
+  mock.jobs.splice(mock.jobs.indexOf(hiringJob), 1);
+  await employer.setViewportSize({ width: 1440, height: 850 });
+  console.log("PASS: Applicant and employer interview, offer and hiring records workflow");
   await open(employer, "/employer/jobs/" + editableListing.id + "/edit", "Edit job listing");
   await employer.getByLabel("Job title", { exact: true }).fill("Edited fixture listing");
   await employer.getByRole("button", { name: "Save listing changes" }).click();

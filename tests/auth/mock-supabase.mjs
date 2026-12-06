@@ -361,12 +361,30 @@ export function createAuthMock({ beforeRequest } = {}) {
       row.employer_hidden_at ??= new Date().toISOString();
       return respond(null);
     }
+    if (["/rest/v1/rpc/application_hiring_history", "/rest/v1/rpc/advance_application_hiring"].includes(url.pathname)) {
+      const row = applications.find((item) => item.job_id === body.target && item.applicant_id === body.candidate);
+      const employerView = recruiting(current) && jobs.some((job) => job.id === body.target && job.company_id === current.company?.id);
+      if (!row || !(employerView || (isApplicant && current.user.id === body.candidate))) return fail("42501", 403);
+      const events = row.hiring_events ??= [];
+      if (url.pathname.endsWith("/application_hiring_history")) {
+        return respond(employerView ? events : events.map(({ private_notes, ...event }) => event));
+      }
+      if ((events[0]?.id ?? null) !== body.expected_event) return fail("22023");
+      row.status = body.next_stage;
+      row.hiring_updated_at = new Date().toISOString();
+      events.unshift({ id: events.length + 1, stage: row.status, created_at: row.hiring_updated_at,
+        interview_at: body.scheduled_at, details: body.message, private_notes: body.employer_notes });
+      return respond(null);
+    }
     if (url.pathname === "/rest/v1/job_applications") {
       const visible = applications.filter((row) => ((req.method === "GET" && isApplicant && row.applicant_id === current.user.id) ||
         (recruiting(current) && jobs.some(({ id, company_id }) => id === row.job_id && company_id === current.company?.id)))
         && (!url.searchParams.has("share_profile_resume") || row.share_profile_resume)
         && (!url.searchParams.has("employer_hidden_at") || !row.employer_hidden_at)
-        && ["job_id", "applicant_id", "status", "screening_status", "screening_consent", "submitted_resume_version"].every((key) => !url.searchParams.has(key) || url.searchParams.get(key) === `eq.${row[key]}`)
+        && ["job_id", "applicant_id", "status", "screening_status", "screening_consent", "submitted_resume_version"].every((key) => {
+          const filter = url.searchParams.get(key);
+          return !filter || filter === `eq.${row[key]}` || (filter.startsWith("in.(") && filter.slice(4, -1).split(",").includes(row[key]));
+        })
         && (!url.searchParams.has("jobs.company_id") || jobs.some((job) => job.id === row.job_id && url.searchParams.get("jobs.company_id") === `eq.${job.company_id}`))
         && textFilters(url, row));
       if (req.method === "PATCH") visible.forEach((row) => { row.status = body.status; });

@@ -4,13 +4,14 @@ import { requireRole } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { ApplicationStatus, controlClass, PageHeading, Panel, Pagination, ResultState } from "@/components/shared/Workspace";
 import { textParam, patternParam, pageParam, listingDate, type SearchParams } from "@/lib/jobs/search";
+import { applicationStatuses } from "@/lib/jobs/hiring";
 
 const pageSize = 12;
 
 export default async function Page({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const params = await searchParams;
   const query = textParam(params.q);
-  const status = ["submitted", "shortlisted", "declined"].find((value) => value === params.status) ?? "";
+  const status = applicationStatuses.find(([value]) => value === params.status)?.[0] ?? "";
   const page = pageParam(params.page);
   const { user } = await requireRole("applicant");
   const client = await createClient();
@@ -27,7 +28,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
       <form className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,11rem)_auto]" aria-label="Filter applications">
         <label className="grid gap-1 text-sm font-semibold">Job or company<input type="search" name="q" defaultValue={query} maxLength={100} className={controlClass} /></label>
         <label className="grid gap-1 text-sm font-semibold">Status<select name="status" defaultValue={status} className={controlClass}>
-          <option value="">All statuses</option><option value="submitted">Submitted</option><option value="shortlisted">Shortlisted</option><option value="declined">Declined</option>
+          <option value="">All statuses</option>{applicationStatuses.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>
         <button className="button outline">Filter applications</button>
       </form>
@@ -40,7 +41,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
             <div><h2 className="text-lg font-bold">{item.job_title}</h2><p className="muted mt-1 text-sm">{item.company_name}</p>
               {item.submitted_at && <time className="muted text-sm" dateTime={item.submitted_at}>Applied {listingDate(item.submitted_at)}</time>}
             </div>
-            <ApplicationStatus status={item.status} />
+            <div className="grid justify-items-start gap-1"><ApplicationStatus status={item.status} />
+              <Link className="button outline" href={`/applicant/applications/${item.job_id}`}>View application</Link></div>
           </Panel>
         </li>)}</ul>
           <div className="hidden md:block"><ResponsiveTable label="Applications" columns={["Job", "Company", "Applied", "Status"]}>
@@ -48,7 +50,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
               <th scope="row" className="px-4 py-3 font-semibold">{item.job_title}</th>
               <td className="px-4 py-3">{item.company_name}</td>
               <td className="px-4 py-3">{item.submitted_at ? <time dateTime={item.submitted_at}>{listingDate(item.submitted_at)}</time> : "—"}</td>
-              <td className="px-4 py-3"><ApplicationStatus status={item.status} /></td>
+              <td className="px-4 py-3"><ApplicationStatus status={item.status} />
+                <Link className="ml-2 inline-flex min-h-11 items-center text-blue-800 underline" href={`/applicant/applications/${item.job_id}`}>View application</Link></td>
             </tr>)}
           </ResponsiveTable></div></>}
     {!error && <Pagination page={page} hasNext={(data?.length ?? 0) > pageSize} href={href} />}
