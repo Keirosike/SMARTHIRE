@@ -88,6 +88,8 @@ export async function runEmployerScenarios({ page, base, mock, open, at, text, b
   await page.getByLabel("Location").fill("Manila");
   await page.getByLabel("Job description").fill("Help prepare fictional customer orders.");
   await page.getByLabel("Responsibilities").fill("Prepare the weekly workshop report.");
+  await page.getByLabel("Required qualifications").fill("Can prepare a weekly report.");
+  await page.getByLabel("Preferred qualifications").fill("Familiar with spreadsheets.");
   await page.getByLabel("Education requirements").fill("Relevant workshop training");
   await page.getByLabel(/Application deadline/).fill("2099-01-01");
   await page.getByLabel(/Required skills/).fill("Communication, Excel");
@@ -95,6 +97,13 @@ export async function runEmployerScenarios({ page, base, mock, open, at, text, b
   await page.getByLabel("Work arrangement").selectOption("Hybrid");
   await page.getByLabel("Salary or range with period").fill("PHP 30,000 per month");
   await page.getByLabel(/Public listing logo/).selectOption("Show on this listing");
+  const draftForm = page.locator("form").filter({ has: page.getByRole("button", { name: "Save new draft" }) });
+  assert.equal(await draftForm.evaluate((element) => element.checkValidity()), false);
+  await page.getByLabel("Experience requirements").fill("Workshop experience or comparable projects.");
+  await page.getByLabel(/Required skills/).fill(Array.from({ length: 16 }, (_, index) => `Skill ${index + 1}`).join(", "));
+  await button("Save new draft");
+  await text("Enter 1–15 required skills separated by commas. Each skill can have up to 80 characters.");
+  await page.getByLabel(/Required skills/).fill("Communication, Excel");
   await button("Save new draft");
   await text("Draft preview");
   await text("Workshop Assistant");

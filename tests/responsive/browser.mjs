@@ -483,6 +483,11 @@ try {
     for (const width of widths) {
       await page.setViewportSize({ width, height: 850 });
       await checkLayout(page, `${name} at ${width}px`);
+      if (name === "job-editor") {
+        const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Save new draft" }) });
+        assert.equal(await form.locator("fieldset [name]:not([required])").count(), 0);
+        assert.equal(await form.evaluate((element) => element.checkValidity()), false);
+      }
       if (["employer-overview", "admin", "admin-users"].includes(name)) {
         const columns = await page.locator(".role-grid").first()
           .evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length);

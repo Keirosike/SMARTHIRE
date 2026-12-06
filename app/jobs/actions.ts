@@ -9,7 +9,7 @@ import { getEmployerCompany } from "@/lib/employer/server";
 import { createClient } from "@/lib/supabase/server";
 import type { ProfileFormState } from "@/lib/applicant/profile";
 
-import { employmentTypes, workArrangements } from "@/lib/jobs/metadata";
+import { employmentTypes, maxJobSkills, workArrangements } from "@/lib/jobs/metadata";
 import { featuredJobsTag } from "@/lib/jobs/featured";
 import { screenQueuedResume, snapshotResume } from "@/lib/jobs/resume-screening";
 import { resumeScreeningMode } from "@/lib/jobs/screening-config";
@@ -29,14 +29,37 @@ const listing = z.object({
   location: z.string().trim().min(1).max(160),
   description: z.string().trim().min(1).max(6000),
   skills: z.string().transform((value) => value.split(",").map((skill) => skill.trim()).filter(Boolean))
-    .pipe(z.array(z.string().max(80)).min(1).max(12)),
+    .pipe(z.array(z.string().max(80)).min(1).max(maxJobSkills)),
 });
+
+const newListing = listing.required().superRefine((fields, context) => {
+  for (const [field, value] of Object.entries(fields)) {
+    if (value === "") context.addIssue({ code: "custom", path: [field], message: "Required" });
+  }
+});
+
+const listingFieldLabels: Record<string, string> = {
+  title: "Job title",
+  description: "Job description",
+  salary_label: "Salary or range with period",
+  show_company_logo: "Public listing logo",
+};
+
+function listingValidationMessage(error: z.ZodError) {
+  const issue = error.issues[0];
+  const field = String(issue?.path[0] ?? "");
+  if (field === "skills") return `Enter 1–${maxJobSkills} required skills separated by commas. Each skill can have up to 80 characters.`;
+  if (!field) return "Check the job details and try again.";
+  const label = listingFieldLabels[field] ?? field.replaceAll("_", " ");
+  if (issue.code === "too_big") return `Shorten the ${label.toLowerCase()} field to ${issue.maximum} characters or fewer.`;
+  return `Enter a valid value for ${label.toLowerCase()}.`;
+}
 
 export async function saveJobDraft(draft: string | null, _: ProfileFormState, data: FormData): Promise<ProfileFormState> {
   const { user } = await requireRole("employer");
   if (draft && !z.uuid().safeParse(draft).success) return { error: "Choose a valid draft." };
-  const input = listing.safeParse(Object.fromEntries(data));
-  if (!input.success) return { error: "Enter the job details and up to 12 comma-separated skills." };
+  const input = (draft ? listing : newListing).safeParse(Object.fromEntries(data));
+  if (!input.success) return { error: listingValidationMessage(input.error) };
   const client = await createClient();
   const { company } = await getEmployerCompany(client, user.id);
   if (!company || company.owner_profile_id !== user.id) return { error: "Company ownership is required." };
@@ -64,7 +87,8 @@ export async function publishDraft(id: string): Promise<ProfileFormState> {
 export async function editJobListing(id: string, _: ProfileFormState, data: FormData): Promise<ProfileFormState> {
   await requireRole("employer");
   const input = listing.safeParse(Object.fromEntries(data));
-  if (!z.uuid().safeParse(id).success || !input.success) return { error: "Enter valid job details and up to 12 comma-separated skills." };
+  if (!z.uuid().safeParse(id).success) return { error: "Choose a valid job listing." };
+  if (!input.success) return { error: listingValidationMessage(input.error) };
   const { skills, ...fields } = input.data;
   const client = await createClient();
   const { error } = await client.rpc("edit_recruitment_listing", { target: id, fields, skills });

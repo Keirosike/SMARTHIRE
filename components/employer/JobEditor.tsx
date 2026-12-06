@@ -3,7 +3,7 @@ import { PageHeading, Panel, ResultState } from "@/components/shared/Workspace";
 import { ProfileForm, type ProfileField } from "@/components/applicant/ProfileForm";
 import { editJobListing, saveJobDraft, publishDraft } from "@/app/jobs/actions";
 import { JobAction } from "@/components/jobs/JobAction";
-import { employmentTypes, workArrangements } from "@/lib/jobs/metadata";
+import { employmentTypes, maxJobSkills, workArrangements } from "@/lib/jobs/metadata";
 import { qualificationSections } from "@/components/jobs/RecruitmentDescription";
 import type { RecruitmentListing } from "@/lib/employer/recruitment";
 
@@ -15,10 +15,11 @@ const fields: ProfileField[] = [
   { name: "salary_label", label: "Salary or range with period", maxLength: 120 },
   { name: "application_deadline", label: "Application deadline (Philippine time)", type: "date" },
   { name: "description", label: "Job description", type: "textarea", required: true, maxLength: 6000 },
-  { name: "skills", label: "Required skills (comma-separated)", required: true, maxLength: 1000 },
+  { name: "skills", label: `Required skills (1–${maxJobSkills}, comma-separated)`, required: true, maxLength: maxJobSkills * 82 - 2 },
   ...qualificationSections.map(([name, label], index): ProfileField => ({ name, label, type: "textarea", maxLength: index < 3 ? 4000 : 1000 })),
   { name: "show_company_logo", label: "Public listing logo", options: ["Keep private", "Show on this listing"] },
 ];
+const requiredFields = fields.map((field) => ({ ...field, required: true }));
 
 export function JobEditor({ job, ready }: { job?: RecruitmentListing; ready: boolean }) {
   const published = !!job?.published_at;
@@ -30,7 +31,7 @@ export function JobEditor({ job, ready }: { job?: RecruitmentListing; ready: boo
       description={published ? "Update the job details and application requirements." : "Save your listing as a draft to preview it before publishing."}
       actions={<Link className="button outline" href="/employer/jobs">Manage jobs</Link>} />
     {!ready ? <ResultState>Complete your <Link className="text-blue-800 underline" href="/employer/company">company profile</Link> to edit and publish listings.</ResultState> :
-      <Panel><ProfileForm action={action} fields={fields} values={values} label={published ? "Save listing changes" : job ? "Save draft changes" : "Save new draft"} /></Panel>}
+      <Panel><ProfileForm action={action} fields={job ? fields : requiredFields} values={values} label={published ? "Save listing changes" : job ? "Save draft changes" : "Save new draft"} /></Panel>}
     {job && !published && ready && <Panel className="flex flex-wrap items-start gap-3">
       <Link href={"/employer/jobs/" + job.id + "/preview"} className="button outline">Preview draft</Link>
       <JobAction action={publishDraft.bind(null, job.id)} label="Publish job" success="Job published." />

@@ -646,6 +646,23 @@ try {
   assert.deepEqual(await rows(`select job_id from public.job_applications where job_id='${versionedJobs[0]}'`), []);
   assert.equal((await rows(`select count(*)::int as count from public.job_applications where job_id='${versionedJobs[1]}'`))[0].count, 1);
   console.log("PASS: Listing deletion removes its applications and preserves the applicant's other records");
+  await run("reset role");
+  await run(readFileSync("supabase/migrations/20261206000600_allow_fifteen_job_skills.sql", "utf8"));
+  await as(2);
+  const skills = (count) => `array(select 'Skill ' || n from generate_series(1, ${count}) n)`;
+  const saveWithSkills = (count) => `select public.save_recruitment_draft('${companyOne}',null,
+    '{"title":"Skills limit fixture","location":"Manila","description":"Test listing"}', ${skills(count)}) as id`;
+  assert.ok((await rows(saveWithSkills(1)))[0].id);
+  const [{ id: fifteenSkillsJob }] = await rows(saveWithSkills(15));
+  await assert.rejects(run(saveWithSkills(0)), { code: "22023" });
+  await assert.rejects(run(saveWithSkills(16)), { code: "22023" });
+  await run(`select public.publish_job_draft('${fifteenSkillsJob}')`);
+  const editWithSkills = (count) => `select public.edit_recruitment_listing('${fifteenSkillsJob}',
+    '{"title":"Updated skills limit fixture","location":"Manila","description":"Test listing"}', ${skills(count)})`;
+  await run(editWithSkills(15));
+  await assert.rejects(run(editWithSkills(16)), { code: "22023" });
+  assert.equal((await rows(`select cardinality(required_skills) as count from public.jobs where id='${fifteenSkillsJob}'`))[0].count, 15);
+  console.log("PASS: Draft creation and listing edits accept 1–15 skills");
   console.log("PASS: Versioned application screening, exclusive claims, PDF-derived matching, consent separation, withdrawal and company isolation");
   console.log("PASS: Private request counters, account isolation, role restrictions, and quota expiry");
   console.log(`PASS: ${pairs.length}/${pairs.length} semantic labels, scoring, recommendations, privacy and immutable application evidence`);
