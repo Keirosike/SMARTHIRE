@@ -102,9 +102,9 @@ export async function applyForJob(id: string, employer: string, _: ProfileFormSt
   if (lookupError) return { error: "Application eligibility could not be checked. Try again." };
   const version = await snapshotResume(client, user.id).catch(() => null);
   if (!version) return { error: "Your resume could not be saved with this application. Check that your profile has a readable PDF and try again." };
-  const screen = resumeScreeningMode() !== "disabled" && data.get("screen_resume") === "on";
+  const screen = resumeScreeningMode() !== "disabled";
   const { error } = await client.rpc("submit_resume_application", {
-    target: id, employer, version, share_resume: true, screen, rank: screen && data.get("rank_resume") === "on",
+    target: id, employer, version, share_resume: true, screen, rank: screen,
   });
   if (error?.code === "23505") return { error: "You already applied for this job." };
   if (error) return { error: "Application could not be submitted. Check that the job is open and your personal information and resume are complete." };
@@ -144,27 +144,6 @@ export async function reopenJob(id: string, _: ProfileFormState, data: FormData)
   revalidatePath("/jobs");
   revalidatePath("/jobs/" + id);
   revalidatePath("/employer", "layout");
-  return { saved: true };
-}
-
-export async function reportScreeningCorrection(id: string, _: ProfileFormState, data: FormData): Promise<ProfileFormState> {
-  await requireRole("applicant");
-  const correction = z.string().trim().min(1).max(1000).safeParse(data.get("correction"));
-  if (!z.uuid().safeParse(id).success || !correction.success) return { error: "Describe the correction in 1 to 1,000 characters." };
-  const client = await createClient();
-  const { error } = await client.rpc("report_screening_correction", { target: id, correction: correction.data });
-  if (error) return { error: "The correction could not be sent." };
-  revalidatePath("/applicant/applications");
-  return { saved: true };
-}
-
-export async function withdrawScreening(id: string, _: ProfileFormState, data: FormData): Promise<ProfileFormState> {
-  await requireRole("applicant");
-  if (!z.uuid().safeParse(id).success || data.get("confirm") !== "on") return { error: "Confirm withdrawal to continue." };
-  const client = await createClient();
-  const { error } = await client.rpc("withdraw_resume_screening", { target: id });
-  if (error) return { error: "Consent could not be withdrawn." };
-  revalidatePath("/applicant/applications");
   return { saved: true };
 }
 

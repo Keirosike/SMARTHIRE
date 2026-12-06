@@ -608,20 +608,19 @@ try {
   await employer.setViewportSize({ width: 1440, height: 850 });
   await open(applicant, "/jobs/" + sampleJob.id, sampleJob.title);
   await applicant.getByText("0% compatibility", { exact: true }).waitFor();
-  const screeningConsent = applicant.getByRole("checkbox", { name: /I agree to send my résumé to Google Gemini/ });
-  assert.equal(await screeningConsent.isChecked(), false);
+  const shareResume = applicant.getByRole("checkbox", { name: /Share this PDF/ });
+  assert.equal(await applicant.getByRole("checkbox").count(), 1);
+  await applicant.getByText(/SmartHire sends the submitted PDF to Google Gemini/).waitFor();
   for (const width of widths) {
     await applicant.setViewportSize({ width, height: 360 });
-    await screeningConsent.focus();
-    await screeningConsent.scrollIntoViewIfNeeded();
-    assert.equal(await screeningConsent.evaluate((input) => input === document.activeElement), true);
-    await checkLayout(applicant, `screening consent at ${width}px in shortened viewport`);
+    await shareResume.focus();
+    await shareResume.scrollIntoViewIfNeeded();
+    assert.equal(await shareResume.evaluate((input) => input === document.activeElement), true);
+    await checkLayout(applicant, `résumé sharing at ${width}px in shortened viewport`);
     checks++;
   }
   await applicant.setViewportSize({ width: 390, height: 850 });
-  await applicant.getByRole("checkbox", { name: /Share this PDF/ }).check();
-  await screeningConsent.check();
-  await applicant.getByRole("checkbox", { name: /score and rank/ }).check();
+  await shareResume.check();
   pendingScreeningWrite = new Promise((resolve) => { releaseScreening = resolve; });
   await applicant.getByRole("button", { name: "Apply now" }).click();
   await applicant.getByRole("link", { name: "View application status" }).waitFor();
@@ -629,10 +628,16 @@ try {
   assert.ok(submitted?.submitted_resume_version);
   assert.deepEqual(mock.resumes.get(applicantRecord.user.id + "/applications/" + submitted.submitted_resume_version + ".pdf"), validResume);
   await applicant.goto(base + "/applicant/applications");
-  await applicant.getByText(/^(Pending screening|Being screened)$/).filter({ visible: true }).waitFor();
+  await applicant.getByText("Submitted", { exact: true }).filter({ visible: true }).waitFor();
+  assert.equal(await applicant.getByText(/Pending screening|Being screened|AI screening not authorized/).count(), 0);
+  await open(employer, "/employer/jobs/" + sampleJob.id + "/candidates?q=Sample+Applicant", "Candidates for " + sampleJob.title);
+  const submittedList = employer.getByRole("list", { name: "Candidates" });
+  await submittedList.getByText(/^(Pending screening|Being screened)$/).waitFor();
   releaseScreening();
   pendingScreeningWrite = undefined;
-  await applicant.getByText("Screening completed", { exact: true }).filter({ visible: true }).waitFor({ timeout: 25_000 });
+  await submittedList.getByText("Screening completed", { exact: true }).waitFor({ timeout: 25_000 });
+  await applicant.reload();
+  assert.equal(await applicant.getByText(/Screening completed|Withdraw AI consent|Report a screening correction/).count(), 0);
   assert.equal(mock.applications.find(({ applicant_id }) => applicant_id === applicantRecord.user.id)?.compatibility.score, 50);
   for (const width of widths) {
     await applicant.setViewportSize({ width, height: 850 });
@@ -653,8 +658,6 @@ try {
   const quotaApplicant = await newPage(quotaRecord);
   await open(quotaApplicant, "/jobs/" + sampleJob.id, sampleJob.title);
   await quotaApplicant.getByRole("checkbox", { name: /Share this PDF/ }).check();
-  await quotaApplicant.getByRole("checkbox", { name: /I agree to send my résumé to Google Gemini/ }).check();
-  await quotaApplicant.getByRole("checkbox", { name: /score and rank/ }).check();
   await quotaApplicant.getByRole("button", { name: "Apply now" }).click();
   await quotaApplicant.getByRole("link", { name: "View application status" }).waitFor();
   const quotaApplication = mock.applications.find(({ applicant_id }) => applicant_id === quotaRecord.user.id);
@@ -664,7 +667,8 @@ try {
   }
   assert.equal(quotaApplication.compatibility, null);
   await quotaApplicant.goto(base + "/applicant/applications");
-  await quotaApplicant.getByText("Pending screening", { exact: true }).filter({ visible: true }).waitFor();
+  await quotaApplicant.getByText("Submitted", { exact: true }).filter({ visible: true }).waitFor();
+  assert.equal(await quotaApplicant.getByText("Pending screening", { exact: true }).count(), 0);
   console.log("PASS: Gemini HTTP 429 leaves the submitted application visible and unranked");
   await guest.goto(base + "/jobs?q=Workshop&location=Manila&skill=spreadsheet+reporting&type=Full-time&arrangement=Hybrid");
   await guest.getByRole("link", { name: sampleJob.title }).waitFor();
@@ -721,7 +725,7 @@ try {
   await guest.getByText("This page could not be found.", { exact: true }).waitFor();
   console.log("PASS: Nested route guards, Admin MFA, ranked candidates and confirmed moderation");
   console.log("PASS: Job filters, application filters, and keyboard resume dialog");
-  console.log("PASS: Automatic fictional PDF screening, ranking consent, and duplicate application prevention");
+  console.log("PASS: Automatic employer screening and ranking, applicant decision status, and duplicate application prevention");
   const pendingCandidate = mock.applications[1];
   pendingCandidate.screening_status = "pending";
   pendingCandidate.submitted_at = new Date().toISOString();

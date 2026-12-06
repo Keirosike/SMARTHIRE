@@ -74,14 +74,10 @@ export async function JobDetails({ id, preview }: { id: string; preview?: { scor
             <input type="checkbox" name="consent" required className="mt-1 shrink-0" />
             <span>Share this PDF, my display name, and my email with {job.company_name}. This application keeps the submitted PDF if I replace my profile resume.</span>
           </label>
-          {screening !== "disabled" && <><label className="flex min-h-11 items-start gap-2">
-            <input type="checkbox" name="screen_resume" className="mt-1 shrink-0" />
-            <span>{screening === "fictional" && "This PDF contains only fictional information. "}I agree to send my résumé to Google Gemini for screening and share the extracted qualifications with {job.company_name} (optional).</span>
-          </label>
-          <label className="flex min-h-11 items-start gap-2">
-            <input type="checkbox" name="rank_resume" className="mt-1 shrink-0" />
-            <span>If I authorized screening, use the extracted qualifications to score and rank this application (optional).</span>
-          </label></>}
+          {screening !== "disabled" && <p className="muted text-sm">
+            {screening === "fictional" && "Use only fictional résumés in this test environment. "}
+            SmartHire sends the submitted PDF to Google Gemini to extract qualifications and help the employer rank applications.
+          </p>}
         </JobAction> : applicant ? <Link className="button primary" href="/applicant/profile#resume">Add a profile resume to apply</Link> :
           account.status !== "active" && <Link className="button primary" href="/login">Sign in to apply</Link>}
     </article>
