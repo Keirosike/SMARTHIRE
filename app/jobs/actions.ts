@@ -61,6 +61,34 @@ export async function publishDraft(id: string): Promise<ProfileFormState> {
   redirect("/employer/jobs");
 }
 
+export async function editJobListing(id: string, _: ProfileFormState, data: FormData): Promise<ProfileFormState> {
+  await requireRole("employer");
+  const input = listing.safeParse(Object.fromEntries(data));
+  if (!z.uuid().safeParse(id).success || !input.success) return { error: "Enter valid job details and up to 12 comma-separated skills." };
+  const { skills, ...fields } = input.data;
+  const client = await createClient();
+  const { error } = await client.rpc("edit_recruitment_listing", { target: id, fields, skills });
+  if (error) return { error: error.code === "42501" ? "You need a complete company profile and ownership of this listing." : "The listing could not be saved." };
+  revalidateTag(featuredJobsTag);
+  revalidatePath("/jobs");
+  revalidatePath("/jobs/" + id);
+  revalidatePath("/employer", "layout");
+  return { saved: true };
+}
+
+export async function deleteJobListing(id: string, _: ProfileFormState, data: FormData): Promise<ProfileFormState> {
+  await requireRole("employer");
+  if (!z.uuid().safeParse(id).success || data.get("confirm") !== "on") return { error: "Confirm deletion to continue." };
+  const client = await createClient();
+  const { error } = await client.rpc("delete_recruitment_listing", { target: id });
+  if (error) return { error: error.code === "23503" ? "This listing has applications. Close it to stop accepting new applications." : "The listing could not be deleted." };
+  revalidateTag(featuredJobsTag);
+  revalidatePath("/jobs");
+  revalidatePath("/jobs/" + id);
+  revalidatePath("/employer", "layout");
+  redirect("/employer/jobs");
+}
+
 export async function applyForJob(id: string, employer: string, _: ProfileFormState, data: FormData): Promise<ProfileFormState> {
   const { user, onboardingComplete } = await requireRole("applicant");
   if (!onboardingComplete) return { error: "Finish your Applicant setup before applying." };
@@ -146,8 +174,20 @@ export async function reviewApplication(job: string, applicant: string, selected
   if (data.get("confirm") !== "on") return { error: "Confirm the candidate status change before continuing." };
   const client = await createClient();
   const { data: changed, error } = await client.from("job_applications").update({ status: status.data })
-    .eq("job_id", job).eq("applicant_id", applicant).select("job_id").maybeSingle();
+    .eq("job_id", job).eq("applicant_id", applicant).is("employer_hidden_at", null).select("job_id").maybeSingle();
   if (error || !changed) return { error: "The status could not be saved." };
+  revalidatePath("/employer", "layout");
+  return { saved: true };
+}
+
+export async function hideDeclinedCandidate(job: string, applicant: string, _: ProfileFormState, data: FormData): Promise<ProfileFormState> {
+  await requireRole("employer");
+  if (!z.uuid().safeParse(job).success || !z.uuid().safeParse(applicant).success || data.get("confirm") !== "on") {
+    return { error: "Confirm which declined candidate to hide." };
+  }
+  const client = await createClient();
+  const { error } = await client.rpc("hide_declined_candidate", { target: job, candidate: applicant });
+  if (error) return { error: "The candidate could not be hidden. Check that the application is declined." };
   revalidatePath("/employer", "layout");
   return { saved: true };
 }

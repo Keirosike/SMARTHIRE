@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { confirmScreeningSkill, reviewApplication } from "@/app/jobs/actions";
+import { confirmScreeningSkill, hideDeclinedCandidate, reviewApplication } from "@/app/jobs/actions";
 import { JobAction } from "@/components/jobs/JobAction";
 import { ConfirmedAction } from "@/components/shared/ConfirmedAction";
 import { CompatibilityBreakdown } from "@/components/jobs/CompatibilityBreakdown";
@@ -55,7 +55,7 @@ export async function CandidateWorkspace({ jobId, shortlist = false, params }: {
   let query = client.from("job_applications").select(
     "job_id,applicant_id,applicant_name,job_title,contact_email,share_profile_resume,matched_skills,required_skill_count,status,submitted_at,shared_qualifications,compatibility,screening_status,screening_retry_at,screening_started_at,screening_correction,jobs!inner(company_id,required_skills)",
     { count: "exact" },
-  ).eq("jobs.company_id", company.id);
+  ).eq("jobs.company_id", company.id).is("employer_hidden_at", null);
   if (selected) query = query.eq("job_id", selected.id);
   if (status) query = query.eq("status", status);
   if (q) query = query.or(["applicant_name", "job_title"].map((field) => field + ".ilike." + patternParam(q)).join(","));
@@ -193,6 +193,9 @@ function Candidate({ row, rank }: { row: Application; rank?: number }) {
           label={value === "shortlisted" ? "Shortlist" : value === "declined" ? "Decline" : "Return to submitted"}
           description={"Change " + row.applicant_name + "’s application status?"} success="Application status updated." />
       ))}
+      {row.status === "declined" && <ConfirmedAction action={hideDeclinedCandidate.bind(null, row.job_id, row.applicant_id)}
+        label="Hide declined candidate" description="Hide this candidate from employer lists. The applicant keeps their application history."
+        success="Candidate hidden." />}
     </div>
   </Panel>;
 }

@@ -583,6 +583,36 @@ try {
   assert.deepEqual(await rows(`select screening_status,compatibility from public.job_applications where job_id='${versionedJobs[4]}'`),
     [{ screening_status: "failed", compatibility: null }]);
   console.log("PASS: Session-independent screening, quota backoff, stale lease fencing, cleanup inventory and authorized score revision");
+  await run("reset role");
+  await run(readFileSync("supabase/migrations/20261206000200_employer_listing_management.sql", "utf8"));
+  await run(readFileSync("supabase/migrations/20261206000300_hide_declined_candidates.sql", "utf8"));
+  const editListing = `select public.edit_recruitment_listing('${versionedJobs[0]}',
+    '{"title":"Updated listing","location":"Manila","description":"Updated description"}', array['SQL',' sql '])`;
+  const deleteListing = (job) => run(`select public.delete_recruitment_listing('${job}')`);
+  const hideCandidate = `select public.hide_declined_candidate('${versionedJobs[0]}','${id(8)}')`;
+  await as(2);
+  const [{ job: emptyJob }] = await rows(`select public.save_job_draft('${companyOne}',null,'Empty draft','Manila','Test draft',array['SQL']) as job`);
+  await assert.rejects(run(hideCandidate), { code: "42501" });
+  await run(`update public.job_applications set status='declined' where job_id='${versionedJobs[0]}' and applicant_id='${id(8)}'`);
+  await as(3);
+  await assert.rejects(run(editListing), { code: "42501" });
+  await assert.rejects(deleteListing(emptyJob), { code: "42501" });
+  await assert.rejects(run(hideCandidate), { code: "42501" });
+  await as(2);
+  await run(editListing);
+  assert.deepEqual(await rows(`select title,required_skills from public.jobs where id='${versionedJobs[0]}'`),
+    [{ title: "Updated listing", required_skills: ["sql"] }]);
+  await assert.rejects(deleteListing(versionedJobs[0]), { code: "23503" });
+  await deleteListing(emptyJob);
+  assert.deepEqual(await rows(`select id from public.jobs where id='${emptyJob}'`), []);
+  await run(hideCandidate);
+  await run(hideCandidate);
+  await run(`update public.job_applications set status='submitted' where job_id='${versionedJobs[0]}' and applicant_id='${id(8)}'`);
+  await as(8);
+  assert.deepEqual(await rows(`select status, employer_hidden_at is not null as hidden from public.job_applications where job_id='${versionedJobs[0]}'`),
+    [{ status: "declined", hidden: true }]);
+  console.log("PASS: Hiding a declined candidate preserves applicant history and keeps status stable");
+  console.log("PASS: Company owners can edit listings and delete empty listings while applications remain protected");
   console.log("PASS: Versioned application screening, exclusive claims, PDF-derived matching, consent separation, withdrawal and company isolation");
   console.log("PASS: Private request counters, account isolation, role restrictions, and quota expiry");
   console.log(`PASS: ${pairs.length}/${pairs.length} semantic labels, scoring, recommendations, privacy and immutable application evidence`);

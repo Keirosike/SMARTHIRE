@@ -242,6 +242,21 @@ export function createAuthMock({ beforeRequest } = {}) {
       if (!body.draft) jobs.unshift(job);
       return respond(job.id);
     }
+    if (url.pathname === "/rest/v1/rpc/edit_recruitment_listing") {
+      const job = jobs.find((row) => row.id === body.target && row.published_at && row.company_id === current.company?.id);
+      if (!recruiting(current) || !job) return fail("42501", 403);
+      const { show_company_logo, ...fields } = body.fields;
+      Object.assign(job, fields, { show_company_logo: show_company_logo === "Show on this listing",
+        required_skills: body.skills.map((skill) => skill.toLowerCase()) });
+      return respond(null);
+    }
+    if (url.pathname === "/rest/v1/rpc/delete_recruitment_listing") {
+      const index = jobs.findIndex((row) => row.id === body.target && row.company_id === current.company?.id);
+      if (!recruiting(current) || index < 0) return fail("42501", 403);
+      if (applications.some((row) => row.job_id === body.target)) return fail("23503", 409);
+      jobs.splice(index, 1);
+      return respond(null);
+    }
     if (url.pathname === "/rest/v1/rpc/publish_job_draft") {
       const job = jobs.find((row) => row.id === body.target && !row.published_at);
       if (!recruiting(current) || !job || current.company?.id !== job.company_id) return fail("42501", 403);
@@ -322,10 +337,18 @@ export function createAuthMock({ beforeRequest } = {}) {
       if (req.headers.prefer?.includes("count=exact")) res.setHeader("Content-Range", "*/" + visible.length);
       return respond(single ? visible[0] : sliceRange(url, visible));
     }
+    if (url.pathname === "/rest/v1/rpc/hide_declined_candidate") {
+      const job = jobs.find((row) => row.id === body.target && row.company_id === current.company?.id);
+      const row = applications.find(({ job_id, applicant_id, status }) => job_id === body.target && applicant_id === body.candidate && status === "declined");
+      if (!recruiting(current) || !job || !row) return fail("42501", 403);
+      row.employer_hidden_at ??= new Date().toISOString();
+      return respond(null);
+    }
     if (url.pathname === "/rest/v1/job_applications") {
       const visible = applications.filter((row) => ((req.method === "GET" && isApplicant && row.applicant_id === current.user.id) ||
         (recruiting(current) && jobs.some(({ id, company_id }) => id === row.job_id && company_id === current.company?.id)))
         && (!url.searchParams.has("share_profile_resume") || row.share_profile_resume)
+        && (!url.searchParams.has("employer_hidden_at") || !row.employer_hidden_at)
         && ["job_id", "applicant_id", "status", "screening_status", "screening_consent", "submitted_resume_version"].every((key) => !url.searchParams.has(key) || url.searchParams.get(key) === `eq.${row[key]}`)
         && (!url.searchParams.has("jobs.company_id") || jobs.some((job) => job.id === row.job_id && url.searchParams.get("jobs.company_id") === `eq.${job.company_id}`))
         && textFilters(url, row));

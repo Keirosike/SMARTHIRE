@@ -48,7 +48,7 @@ async function Dashboard({ client, companyId, ready }: {
     client.from("jobs").select("id,title,published_at,closed_at,application_deadline,job_applications(count)")
       .eq("company_id", companyId).order("published_at", { ascending: false, nullsFirst: false }).order("id").limit(6).returns<Job[]>(),
     ready ? client.from("job_applications").select("job_id,applicant_id,applicant_name,job_title,status,submitted_at,screening_status,screening_retry_at,screening_started_at,jobs!inner(company_id)")
-      .eq("jobs.company_id", companyId).order("submitted_at", { ascending: false }).order("job_id").order("applicant_id").limit(6).returns<Application[]>() : null,
+      .eq("jobs.company_id", companyId).is("employer_hidden_at", null).order("submitted_at", { ascending: false }).order("job_id").order("applicant_id").limit(6).returns<Application[]>() : null,
   ]);
   const totals = screeningTotals.safeParse(screening?.data).data;
   return <>

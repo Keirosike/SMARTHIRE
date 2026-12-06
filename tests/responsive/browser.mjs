@@ -69,8 +69,9 @@ async function checkLayout(page, label) {
       return element.getClientRects().length > 0 && !element.closest(".sr-only,[aria-hidden='true']")
         && getComputedStyle(element).visibility !== "hidden";
     };
+    const modal = document.querySelector("dialog:modal");
     const items = [...document.querySelectorAll("main :is(h1,h2,h3,p,button,summary,a,input,select,textarea,progress), header :is(button,a), footer a")]
-      .filter(visible);
+      .filter((element) => visible(element) && (!modal || modal.contains(element)));
     const labelOf = (el) => el.getAttribute("aria-label") ?? (el.textContent?.trim().slice(0, 46) || el.tagName);
     for (const element of items) {
       const { left, right, width: size } = element.getBoundingClientRect();
@@ -179,6 +180,8 @@ try {
     required_skills: ["communication", "spreadsheet reporting"], published_at: new Date().toISOString(), closed_at: null,
     employment_type: "Full-time", work_arrangement: "Hybrid", salary_label: "PHP 30,000 per month", show_company_logo: false };
   mock.jobs.push(sampleJob);
+  const editableListing = { ...sampleJob, id: randomUUID(), title: "Fixture listing to manage" };
+  mock.jobs.push(editableListing);
   const sampleDraft = { ...sampleJob, id: randomUUID(), title: "Private workshop draft", published_at: null };
   mock.jobs.push(sampleDraft);
   mock.applications.push({ job_id: sampleJob.id, applicant_id: randomUUID(), applicant_name: "Fictional Demo Candidate",
@@ -281,6 +284,7 @@ try {
     [employer, "/employer/company", "Company profile", "company-profile", []],
     [employer, "/employer/jobs/new", "Post a job", "job-editor", [390]],
     [employer, "/employer/jobs/" + sampleDraft.id + "/edit", "Edit job draft", "job-edit", []],
+    [employer, "/employer/jobs/" + editableListing.id + "/edit", "Edit job listing", "published-job-edit", []],
     [employer, "/employer/jobs/" + sampleDraft.id + "/preview", "Draft preview", "job-preview", []],
     [employer, "/employer/candidates", "Candidates", "candidates", []],
     [employer, "/employer/jobs/" + sampleJob.id + "/candidates", "Candidates for " + sampleJob.title, "ranked-candidates", [390, 1440]],
@@ -542,6 +546,7 @@ try {
       jobs: ['[name="location"]', "Find jobs"], "applicant-personal": ['[name="headline"]', "Save personal information"],
       "onboarding-personal": ['[name="headline"]', "Save personal information"],
       "job-editor": ['[name="experience_requirements"]', "Save new draft"],
+      "published-job-edit": ['[name="experience_requirements"]', "Save listing changes"],
       otp: ["#signup-code", "Verify email"], "reset-password": ["#confirmPassword", "Update password"],
       "admin-reset-password": ["#authenticatorCode", "Update password"],
       mfa: ['[name="code"]', "Verify code"] };
@@ -562,6 +567,31 @@ try {
     }
     console.log(`PASS: ${name} at all ${widths.length} widths`);
   }
+  await open(employer, "/employer/jobs/" + editableListing.id + "/edit", "Edit job listing");
+  await employer.getByLabel("Job title", { exact: true }).fill("Edited fixture listing");
+  await employer.getByRole("button", { name: "Save listing changes" }).click();
+  await employer.getByText("Saved.", { exact: true }).waitFor();
+  await open(employer, "/employer/jobs", "Manage jobs");
+  const editableCard = employer.getByRole("listitem").filter({ has: employer.getByRole("heading", { name: "Edited fixture listing" }) });
+  const deleteListing = editableCard.getByRole("button", { name: "Delete listing" });
+  const deletionDialog = employer.getByRole("dialog", { name: "Delete listing?" });
+  await deleteListing.click();
+  await deletionDialog.waitFor();
+  for (const width of widths) {
+    await employer.setViewportSize({ width, height: 360 });
+    await checkLayout(employer, `delete listing confirmation at ${width}px`);
+    checks++;
+  }
+  await employer.keyboard.press("Escape");
+  await deletionDialog.waitFor({ state: "hidden" });
+  await deleteListing.and(employer.locator(":focus")).waitFor();
+  await deleteListing.click();
+  await deletionDialog.getByRole("button", { name: "Delete listing" }).click();
+  await editableCard.waitFor({ state: "hidden" });
+  assert.equal(mock.jobs.some((job) => job.id === editableListing.id), false);
+  const appliedCard = employer.getByRole("listitem").filter({ has: employer.getByRole("heading", { name: sampleJob.title }) });
+  assert.equal(await appliedCard.getByRole("button", { name: "Delete listing" }).count(), 0);
+  await employer.setViewportSize({ width: 1440, height: 850 });
   await open(applicant, "/jobs/" + sampleJob.id, sampleJob.title);
   await applicant.getByText("0% compatibility", { exact: true }).waitFor();
   const screeningConsent = applicant.getByRole("checkbox", { name: /I agree to send my résumé to Google Gemini/ });
@@ -702,6 +732,25 @@ try {
   await employer.setViewportSize({ width: 1440, height: 900 });
   await employer.screenshot({ path: join(screenshots, "screening-results-1440.png"), fullPage: true });
   console.log("PASS: Pending candidates refresh automatically, retain job-wide rank after filtering, and show provisional evidence");
+  const submittedCandidate = jobCandidates + "?q=" + encodeURIComponent(applicantRecord.profile.display_name)
+    + "&candidate=" + sampleJob.id + "_" + applicantRecord.user.id;
+  await open(employer, submittedCandidate, "Candidates for " + sampleJob.title);
+  await employer.getByRole("button", { name: "Decline", exact: true }).click();
+  await employer.getByRole("dialog").getByRole("button", { name: "Decline", exact: true }).click();
+  const hideCandidate = employer.getByRole("button", { name: "Hide declined candidate", exact: true });
+  await hideCandidate.click();
+  const hideDialog = employer.getByRole("dialog", { name: "Hide declined candidate?" });
+  await hideDialog.waitFor();
+  for (const width of widths) {
+    await employer.setViewportSize({ width, height: 360 });
+    await checkLayout(employer, `hide declined candidate confirmation at ${width}px`);
+    checks++;
+  }
+  await hideDialog.getByRole("button", { name: "Hide declined candidate", exact: true }).click();
+  await employer.getByText("No candidates match your filters.", { exact: true }).waitFor();
+  await open(applicant, "/applicant/applications", "My applications");
+  await applicant.getByText("Declined", { exact: true }).filter({ visible: true }).waitFor();
+  console.log("PASS: Hiding a declined candidate preserves the applicant's history");
   console.log(`PASS: ${checks} viewport checks. Screenshots: ${screenshots}`);
 } catch (error) {
   console.error(logs.slice(-3500));
