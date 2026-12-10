@@ -194,6 +194,7 @@ export async function reviewApplication(job: string, applicant: string, selected
     .eq("job_id", job).eq("applicant_id", applicant).is("employer_hidden_at", null).select("job_id").maybeSingle();
   if (error || !changed) return { error: "The status could not be saved." };
   revalidatePath("/employer", "layout");
+  revalidatePath("/applicant", "layout");
   return { saved: true };
 }
 

@@ -172,6 +172,7 @@ export function createAuthMock({ beforeRequest } = {}) {
     };
     if (url.pathname === "/rest/v1/rpc/my_job_compatibility") {
       if (!isApplicant) return fail("42501", 403);
+      if (body.targets.length > 20) return fail("22023");
       return respond(Object.fromEntries(jobs.filter((job) => body.targets.includes(job.id) && job.published_at &&
         !job.closed_at && recruiting(companyOwner(job.company_id))).map((job) => [job.id, fixtureCompatibility(job)])));
     }

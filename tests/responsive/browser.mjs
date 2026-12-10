@@ -892,10 +892,15 @@ try {
   assert.equal(await applicant.getByText(sampleJob.title, { exact: true }).count(), 0);
   assert.equal(mock.applications.some(({ job_id }) => job_id === sampleJob.id), false);
   console.log("PASS: Deleting a listing removes applications from applicant history");
-  const paginationJobs = Array.from({ length: 13 }, (_, index) => ({
+  const paginationJobs = Array.from({ length: 25 }, (_, index) => ({
     ...sampleJob, id: randomUUID(), title: `Pagination fixture ${index + 1}`,
   }));
   mock.jobs.push(...paginationJobs);
+  for (const [size, count] of [[24, 24], [48, 25]]) {
+    await open(applicant, `/jobs?q=Pagination+fixture&size=${size}`, "Find jobs");
+    assert.equal(await applicant.getByText(/% compatibility$/).count(), count);
+    assert.equal(await applicant.getByText("Compatibility previews are temporarily unavailable.").count(), 0);
+  }
   const paginationJob = paginationJobs[0];
   mock.applications.push(...Array.from({ length: 16 }, (_, index) => ({
     ...pendingCandidate, job_id: paginationJob.id, applicant_id: randomUUID(), applicant_name: `Pagination candidate ${index + 1}`,
@@ -905,7 +910,7 @@ try {
   await open(guest, "/jobs?q=Pagination+fixture", "Find jobs");
   await guest.getByRole("navigation", { name: "Pagination" }).getByRole("link", { name: "Next" }).click();
   await guest.waitForURL((url) => url.searchParams.get("page") === "2" && url.hash === "#open-positions");
-  await guest.getByRole("link", { name: /^Pagination fixture \d+$/ }).click();
+  await guest.getByRole("link", { name: /^Pagination fixture \d+$/ }).first().click();
   await guest.getByRole("link", { name: "Back to jobs", exact: true }).click();
   await guest.waitForURL((url) => url.searchParams.get("page") === "2" && url.searchParams.get("q") === "Pagination fixture");
   await open(employer, "/employer/candidates", "Manage jobs");
